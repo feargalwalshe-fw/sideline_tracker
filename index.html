@@ -526,7 +526,7 @@ var DEFAULT_CRESTS = { roscommon: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgA
 function crestKey(n) { return String(n || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
 function crestLib() { try { var o = JSON.parse(localStorage.getItem(CSTORE)); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
 function crestFor(name) { var k = crestKey(name), l = crestLib(); if (Object.prototype.hasOwnProperty.call(l, k)) return l[k] || ''; if (DEFAULT_CRESTS[k]) return DEFAULT_CRESTS[k]; var dk = Object.keys(DEFAULT_CRESTS).filter(function (x) { return k.indexOf(x) === 0 && x.length >= 6; })[0]; return dk ? DEFAULT_CRESTS[dk] : ''; }
-function crestImg(name, px, extra) { var c = crestFor(name); return c ? '<img class="crest" src="' + c + '" alt="" style="width:' + px + 'px;height:' + px + 'px;object-fit:contain;' + (extra || '') + '">' : ''; }
+function crestImg(name, px, extra) { var c = crestFor(name); return c ? '<img class="crest" src="' + c + '" alt="" style="width:' + px + 'px;height:' + px + 'px;object-fit:contain;background:#fff;border-radius:7px;padding:3px;box-sizing:border-box;' + (extra || '') + '">' : ''; }
 function crestOrJersey(name, cols, px) { return crestFor(name) ? crestImg(name, px) : jerseySvg(cols, '', px + 'px'); }
 function setCrest(name, data) { var l = crestLib(); l[crestKey(name)] = data; try { localStorage.setItem(CSTORE, JSON.stringify(l)); } catch (e) { showToast('Could not store the crest (storage is full).'); } }
 function crestEdit(pre, name) {
