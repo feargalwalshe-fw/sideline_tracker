@@ -119,6 +119,8 @@ h2 { font-family: var(--font-display); font-weight: 600; font-size: 1.3rem; lett
 .jph.us { background-image: var(--jph-us, none); }
 .jph.opp { background-image: var(--jph-opp, none); }
 .jph svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tok { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.tok.drag { z-index: 25; transform: translate(-50%, -50%) scale(1.12); filter: drop-shadow(0 6px 8px rgba(0,0,0,.55)); }
 .tok { position: absolute; transform: translate(-50%, -50%); background: none; border: 0; padding: 2px; width: 26%; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .jersey { display: block; filter: drop-shadow(0 2px 2px rgba(0,0,0,.4)); }
 .tname { background: var(--chip); color: var(--chip-fg); font-size: clamp(.62rem, 1.9cqw, .78rem); font-weight: 600; padding: 1px 6px; border-radius: 4px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -802,16 +804,17 @@ function headerHtml(d) {
     '</div></header>';
 }
 
-function tokenHtml(side, id, d, pos) {
+function slotPos(side, i) { var o = S.pos && S.pos[side] && S.pos[side][i]; return o || SLOTS[i]; }
+function tokenHtml(side, id, d, pos, slot) {
   var p = player(id); if (!p) return '';
   var c = d.counts[side][String(id)] || {}, s = d.ps[side][String(id)];
   var cards = (c.yellow ? '<i class="crd y"></i>' : '') + (c.red ? '<i class="crd r"></i>' : '') + (c.black ? '<i class="crd b"></i>' : '');
-  return '<button class="tok" style="left:' + pos[0] + '%;top:' + pos[1] + '%" data-act="open" data-s="' + side + '" data-v="' + id + '" aria-label="' + esc(p.name) + '">' + cards + tokJersey(side, p.no) + '<span class="tname">' + esc(p.name) + '</span>' + (s ? '<span class="tscore">' + fmtScore(s) + '</span>' : '') + '</button>';
+  return '<button class="tok" data-slot="' + slot + '" style="left:' + pos[0] + '%;top:' + pos[1] + '%" data-act="open" data-s="' + side + '" data-v="' + id + '" aria-label="' + esc(p.name) + '">' + cards + tokJersey(side, p.no) + '<span class="tname">' + esc(p.name) + '</span>' + (s ? '<span class="tscore">' + fmtScore(s) + '</span>' : '') + '</button>';
 }
 
 function sideView(side, d) {
   var l = lineup(side), tot = sideTotals(d, side);
-  var pitch = fieldSvg() + l.map(function (id, i) { return tokenHtml(side, id, d, SLOTS[i]); }).join('');
+  var pitch = fieldSvg() + l.map(function (id, i) { return tokenHtml(side, id, d, slotPos(side, i), i); }).join('');
   var bench = S.sq[side].filter(function (p) { return l.indexOf(p.id) < 0; });
   var head = side === 'opp' ? '<h2 class="row" style="gap:10px;margin:0">' + jerseySvg(S.oppCols, '', '38px') + esc(S.oppName) + '</h2>' : '';
   return '<div class="view sv">' + head +
@@ -819,6 +822,7 @@ function sideView(side, d) {
     (S.possMode === 'auto' ? '<span class="btn qk" style="pointer-events:none;display:inline-flex;align-items:center;gap:6px">Possession <b>' + possCount(side, tot) + '</b><small class="muted">auto</small></span>' : '<button class="btn qk" data-act="quick" data-s="' + side + '" data-v="possession">+ Possession <b>' + (tot.possession || 0) + '</b></button>') +
     '<button class="btn qk" data-act="quick" data-s="' + side + '" data-v="attack">+ Attack <b>' + (tot.attack || 0) + '</b></button></div>' +
     '<div class="pitch">' + pitch + '</div>' +
+    '<div class="muted" style="font-size:.8rem;margin:4px 0">Hold a player for a moment, then drag to move them. ' + (S.pos && S.pos[side] && Object.keys(S.pos[side]).length ? '<button class="btn" style="min-height:30px;padding:2px 10px" data-act="resetpos" data-s="' + side + '">Reset positions</button>' : '') + '</div>' +
     '<div class="benchbox"><h2>Bench and subbed off</h2>' + (bench.length ? '<div class="bench">' + bench.map(function (p) { return '<button class="chipb" data-act="open" data-s="' + side + '" data-v="' + p.id + '"><b>' + esc(p.no) + '</b>' + esc(p.name) + '</button>'; }).join('') + '</div>' : '<div class="empty">Everyone in the squad is on the pitch.</div>') + '</div></div>';
 }
 
@@ -1668,6 +1672,7 @@ function armConfirm(key, id) {
   ui.confirmTimer = setTimeout(function () { ui[key] = key === 'confirmNew' ? false : null; render(); }, 4000);
 }
 document.addEventListener('click', function (ev) {
+  if (ui.dragged && Date.now() - ui.dragged < 250) { ui.dragged = 0; ev.preventDefault(); return; }
   var el = ev.target.closest('[data-act]'); if (!el) return;
   if (el.classList.contains('scrim') && ev.target !== el) return;
   var a = el.dataset.act, v = el.dataset.v, sd = el.dataset.s;
@@ -1752,6 +1757,7 @@ document.addEventListener('click', function (ev) {
   else if (a === 'resetTargets') { S.targets = JSON.parse(JSON.stringify(DEFAULT_TARGETS)); save(); }
   else if (a === 'showCode') { ui.xout = gameCode(); }
   else if (a === 'saveArchive') { var ar = archiveGames(false), cnt = Object.keys(ar.games).length; if (!cnt) { showToast('No saved games to put in a file yet.'); } else saveFile('Stats App archive ' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(ar)); }
+  else if (a === 'resetpos') { if (S.pos) { delete S.pos[sd]; save(); } }
   else if (a === 'jerclear') { setJersey(v === 'own' ? S.ownName : S.oppName, null); render(); }
   else if (a === 'crestclear') { setCrest(v === 'own' ? S.ownName : S.oppName, ''); render(); }
   else if (a === 'saveGameFile') { if (!S.events.length) { showToast('Log a stat first, then this game can be saved to a file.'); } else saveFile(cleanName('Stats App game ' + S.ownName + ' v ' + S.oppName + ' ' + S.date) + '.json', JSON.stringify(archiveGames(true))); }
@@ -1851,6 +1857,35 @@ document.addEventListener('change', function (ev) {
   };
   fr.readAsDataURL(el.files[0]); el.value = '';
 });
+(function () {
+  var dr = null;
+  document.addEventListener('pointerdown', function (ev) {
+    var t = ev.target.closest && ev.target.closest('.pitch .tok'); if (!t || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+    dr = { el: t, id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, on: false, side: t.dataset.s, slot: Number(t.dataset.slot), pos: null };
+    dr.timer = setTimeout(function () {
+      if (!dr) return; dr.on = true; t.classList.add('drag'); try { t.setPointerCapture(dr.id); } catch (e) {}
+      try { if (navigator.vibrate) navigator.vibrate(15); } catch (e) {}
+    }, 380);
+  });
+  document.addEventListener('pointermove', function (ev) {
+    if (!dr || ev.pointerId !== dr.id) return;
+    if (!dr.on) { if (Math.abs(ev.clientX - dr.x0) > 10 || Math.abs(ev.clientY - dr.y0) > 10) { clearTimeout(dr.timer); dr = null; } return; }
+    var pr = dr.el.closest('.pitch').getBoundingClientRect();
+    var x = Math.max(6, Math.min(94, (ev.clientX - pr.left) / pr.width * 100)), y = Math.max(4, Math.min(96, (ev.clientY - pr.top) / pr.height * 100));
+    dr.el.style.left = x + '%'; dr.el.style.top = y + '%'; dr.pos = [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+  });
+  function end(ev) {
+    if (!dr || (ev && ev.pointerId !== dr.id)) return;
+    clearTimeout(dr.timer); var d = dr; dr = null;
+    if (!d.on) return;
+    ui.dragged = Date.now(); d.el.classList.remove('drag');
+    if (d.pos) { if (!S.pos) S.pos = {}; (S.pos[d.side] || (S.pos[d.side] = {}))[d.slot] = d.pos; save(); }
+    render();
+  }
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+  document.addEventListener('touchmove', function (ev) { if (dr && dr.on) ev.preventDefault(); }, { passive: false });
+  document.addEventListener('contextmenu', function (ev) { if (ev.target.closest && ev.target.closest('.pitch .tok')) ev.preventDefault(); });
+})();
 document.addEventListener('toggle', function (ev) { var d = ev.target; if (d && d.dataset && d.dataset.k) ui.open[d.dataset.k] = d.open; }, true);
 
 function copyCsv(id) {
