@@ -860,19 +860,24 @@ function logView() {
     '<div class="panel">' + list + '</div>' + exportBlock('events', 'Export event log (CSV)', eventsCsv()) + '</div>';
 }
 
+function shootS(m, t) { return t ? m + '/' + t + ' (' + Math.round(100 * m / t) + '%)' : '–'; }
+function playerShooting(c) {
+  var made = sum(c, ['goal', 'point', 'point2'].concat(S.autoFree ? ['free_scored', 'am_scored', 'fortyfive', 'pen_scored', 'free_scored2'] : []));
+  var tpMade = sum(c, ['point2'].concat(S.autoFree ? ['free_scored2'] : []));
+  var misses = sum(c, ['wide', 'wide2', 'ds', 'ds2', 'post', 'post2', 'blocked', 'blocked2', 'saved']);
+  return { made: made, shots: made + misses, tpMade: tpMade, tpShots: tpMade + sum(c, ['wide2', 'ds2', 'post2', 'blocked2']) };
+}
 function playerTable(side, d) {
   var trs = S.sq[side].map(function (p) {
     var c = d.counts[side][String(p.id)] || {}, s = d.ps[side][String(p.id)] || { g: 0, p: 0 };
     if (!Object.keys(c).length) return '';
-    var tw = sum(c, TO_WON), tl = sum(c, TO_LOST);
-    var wd = (c.wide || 0) + (c.wide2 || 0);
+    var tw = sum(c, TO_WON), tl = sum(c, TO_LOST), sh = playerShooting(c), ko = sum(c, OWN_KO) + sum(c, OPP_KO);
     var fwp = (c.free_won_dh || 0) + (c.free_won_ah || 0), fcp = (c.free_con_dh || 0) + (c.free_con_ah || 0);
     var cards = (c.yellow || 0) + (c.red || 0) + (c.black || 0);
-    return '<tr><td class="nm">' + esc(p.no + ' ' + p.name) + '</td><td>' + fmtScore(s) + '</td><td>' + (c.point2 || 0) + '</td><td>' + wd + '</td><td>' + tw + '</td><td>' + tl + '</td><td>' + fwp + '</td><td>' + fcp + '</td><td>' + cards + '</td></tr>';
+    return '<tr><td class="nm">' + esc(p.no + ' ' + p.name) + '</td><td>' + fmtScore(s) + '</td><td>' + shootS(sh.made, sh.shots) + '</td><td>' + shootS(sh.tpMade, sh.tpShots) + '</td><td>' + ko + '</td><td>' + tw + '</td><td>' + tl + '</td><td>' + fwp + '</td><td>' + fcp + '</td><td>' + cards + '</td></tr>';
   }).join('');
-  return trs ? '<div class="tablewrap"><table><thead><tr><th class="nm">Player</th><th>Score</th><th>2 pt</th><th>Wides (Shooting)</th><th>TO won</th><th>TO lost</th><th>Frees won</th><th>Frees con.</th><th>Cards</th></tr></thead><tbody>' + trs + '</tbody></table></div>' : '';
+  return trs ? '<div class="tablewrap"><table><thead><tr><th class="nm">Player</th><th>Score</th><th>Total shooting</th><th>2 pt shooting</th><th>Kickouts won</th><th>Turnovers won</th><th>Turnovers lost</th><th>Frees won</th><th>Frees conceded</th><th>Cards</th></tr></thead><tbody>' + trs + '</tbody></table></div>' : '';
 }
-
 function statsView(d) {
   var tu = sideTotals(d, 'us'), to = sideTotals(d, 'opp');
   var shU = sum(tu, SHOT_KEYS), shO = sum(to, SHOT_KEYS);
