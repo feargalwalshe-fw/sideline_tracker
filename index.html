@@ -775,6 +775,20 @@ function eventsCsv() {
   });
   return rows.join('\n');
 }
+function oldLogCsv() {
+  var cnt = {}, rows = [csvRow(['Time', 'Number', 'Name', 'Team', 'Stat', 'Half'])];
+  function add(e, pid, label) {
+    var k = e.side + '|' + (pid != null ? pid : 'T') + '|' + label; cnt[k] = (cnt[k] || 0) + 1;
+    rows.push(csvRow([pad2(Math.floor(e.t / 60000)) + ':' + pad2(Math.floor(e.t / 1000) % 60), pid != null ? pno(pid) : '', pid != null ? pname(pid) : '', sideName(e.side), label + ' (' + cnt[k] + ')', halfLbl(e.half)]));
+  }
+  S.events.forEach(function (e) {
+    if (e.key === 'sub') { add(e, e.on, 'Brought On'); add(e, e.pid, 'Taken Off'); return; }
+    add(e, e.pid, BYKEY[e.key].l);
+  });
+  return rows.join('\n');
+}
+var csvText = {};
+function csvFileName(suffix) { return [S.ownName + ' v ' + S.oppName, S.date, S.desc, suffix].filter(Boolean).join(' - ').replace(/[\\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() + '.csv'; }
 function summaryCsv(d) {
   var head = ['team','player_no','player','score_goals','score_points'].concat(STATS.map(function (s) { return s.l; }), ['Taken Off','Brought On']);
   var rows = [csvRow(head)];
@@ -789,7 +803,8 @@ function summaryCsv(d) {
   return rows.join('\n');
 }
 function exportBlock(id, label, text) {
-  return '<details class="exp"><summary>' + esc(label) + '</summary><div class="row" style="margin-top:8px"><button class="btn primary" data-act="copy" data-v="' + id + '">Copy CSV</button><span class="muted" id="msg-' + id + '"></span></div><textarea id="ta-' + id + '" readonly>' + esc(text) + '</textarea></details>';
+  csvText[id] = text;
+  return '<details class="exp"><summary>' + esc(label) + '</summary><div class="row" style="margin-top:8px"><button class="btn primary" data-act="savecsv" data-v="' + id + '">Save as CSV file</button><button class="btn" data-act="copy" data-v="' + id + '">Copy CSV</button><span class="muted" id="msg-' + id + '"></span></div><textarea id="ta-' + id + '" readonly>' + esc(text) + '</textarea></details>';
 }
 
 /* Views */
@@ -854,7 +869,7 @@ function logView() {
     return '<li><span class="t">' + fmtClock(e.t) + '<small>' + halfLbl(e.half) + '</small></span><span class="w"><span class="tag' + (e.side === 'opp' ? ' o' : '') + '">' + (e.side === 'us' ? 'US' : 'OPP') + '</span>' + what + '<br><span class="muted">' + who + '</span></span><span class="acts"><button class="x ed" data-act="edit" data-v="' + e.id + '">Edit</button><button class="x" data-act="del" data-v="' + e.id + '" aria-label="Delete event">×</button></span></li>';
   }).join('') + '</ul>' : '<div class="empty">No events yet. Tap a player on the pitch to log the first one.</div>';
   return '<div class="view"><div class="row"><h2 style="margin:0;flex:1">Game log</h2><button class="btn" data-act="undo"' + (S.events.length ? '' : ' disabled') + '>Undo</button><button class="btn" data-act="redo"' + (S.redo.length ? '' : ' disabled') + '>Redo</button><button class="btn" data-act="addEvt">Add event</button>' + (locMissing().length ? '<button class="btn" data-act="fillStart">Add pitch locations (' + locMissing().length + ')</button>' : '') + '</div>' +
-    '<div class="panel">' + list + '</div>' + exportBlock('events', 'Export event log (CSV)', eventsCsv()) + '</div>';
+    '<div class="panel">' + list + '</div>' + exportBlock('events', 'Export event log (CSV)', eventsCsv()) + exportBlock('oldlog', 'Export match log, old app layout (CSV)', oldLogCsv()) + '</div>';
 }
 
 function playerTable(side, d) {
@@ -1047,9 +1062,9 @@ function gamesView() {
   return '<div class="view">' + cur + '<div><h2>Saved games</h2>' + list + '</div>' + arch + xfer + '</div>';
 }
 function cleanName(t) { return String(t).replace(/[^A-Za-z0-9 ._-]/g, '').replace(/\s+/g, ' ').trim() || 'Game'; }
-function saveFile(name, text) {
+function saveFile(name, text, mime) {
   try {
-    var a = document.createElement('a'), u = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    var a = document.createElement('a'), u = URL.createObjectURL(new Blob([text], { type: mime || 'application/json' }));
     a.href = u; a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click();
     setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 1500);
     showToast('Saved ' + name + ' to your Downloads.');
@@ -1725,6 +1740,7 @@ document.addEventListener('click', function (ev) {
   else if (a === 'retryGames') { ui.gamesSlow = false; loadGames(); setTimeout(function () { if (!ui.gamesLoaded) { ui.gamesSlow = true; if (ui.tab === 'games') render(); } }, 8000); }
   else if (a === 'swatch') { var sp = v.split('|'); (sp[0] === 'own' ? S.ownCols : S.oppCols)[Number(sp[1])] = sp[2]; save(); }
   else if (a === 'copy') { copyCsv(v); return; }
+  else if (a === 'savecsv') { var sfx = { events: 'Match log', oldlog: 'Match log old layout', summary: 'Player summary' }[v] || 'Export'; saveFile(csvFileName(sfx), '\ufeff' + (csvText[v] || ''), 'text/csv;charset=utf-8'); return; }
   else if (a === 'fulltime' || a === 'report') {
     if (a === 'fulltime' && S.loc === 'later' && locMissing().length) { if (S.running) { S.base = elapsed(); S.running = false; save(); } startFill(true); }
     else openReport(a === 'fulltime');
