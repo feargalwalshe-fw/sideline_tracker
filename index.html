@@ -1486,17 +1486,17 @@ var TYr = turnoverTypes(), toTypeTbl = TYr.tagged ? '<table style="width:100%;bo
     var sameDir = (kA < kB) === (tA < tB) && kA !== kB && tA !== tB;
     tmSub = sameDir ? 'On average we were ' + (kA < kB ? 'quicker than ' : 'slower than ') + opp + ' off both kickouts (' + kA + 's v ' + kB + 's) and turnovers (' + tA + 's v ' + tB + 's).' : 'On average: kickouts ' + kA + 's v ' + kB + 's and turnovers ' + tA + 's v ' + tB + 's (ours first).';
   } else if (kA != null || tA != null) tmSub = 'Not enough timed shots from both teams yet to compare.';
-  var timeH = '<div style="' + CARD + '"><div style="font-size:19px;font-weight:800">How quickly we got a shot from play away</div><div style="font-size:12.5px;color:#566176;margin:2px 0 4px">Time from winning the ball to the first shot from play (frees excluded). ' + tmSub + '</div>' +
-    bfLegend(S.ownName, S.oppName) + cap('FROM KICKOUTS WON · ' + tmU.koN + ' v ' + tmO.koN + ' SHOTS TIMED') + bfly([trow('Average', kA, kB), trow('Fastest', tv(tmU, 'ko', 'min'), tv(tmO, 'ko', 'min')), trow('Slowest', tv(tmU, 'ko', 'max'), tv(tmO, 'ko', 'max'))], tmMax) +
-    cap('FROM TURNOVERS WON · ' + tmU.toN + ' v ' + tmO.toN + ' SHOTS TIMED') + bfly([trow('Average', tA, tB), trow('Fastest', tv(tmU, 'to', 'min'), tv(tmO, 'to', 'min')), trow('Slowest', tv(tmU, 'to', 'max'), tv(tmO, 'to', 'max'))], tmMax) +
-    '<div style="border-top:1px solid #cfd7e3;margin-top:10px;padding-top:10px;font-size:11.5px;color:#566176">Timed possessions that ended in a shot from play, or in a free or mark that led to a shot: ' + own + ' <b>' + tmU.koN + ' of ' + tmU.koTot + '</b> kickout and <b>' + tmU.toN + ' of ' + tmU.toTot + '</b> turnover possessions; ' + opp + ' <b>' + tmO.koN + ' of ' + tmO.koTot + '</b> and <b>' + tmO.toN + ' of ' + tmO.toTot + '</b>. Small samples, so treat these as pointers.</div></div>';
+  var timeH = '<div style="' + CARD + '"><div style="font-size:19px;font-weight:800">How quickly we got a shot from play away</div><div style="font-size:12.5px;color:#566176;margin:2px 0 4px">' + tmSub + '</div>' +
+    bfLegend(S.ownName, S.oppName) + cap('FROM KICKOUTS WON · ' + tmU.koN + ' OF ' + tmU.koTot + ' v ' + tmO.koN + ' OF ' + tmO.koTot + ' SHOTS TIMED') + bfly([trow('Average', kA, kB), trow('Fastest', tv(tmU, 'ko', 'min'), tv(tmO, 'ko', 'min')), trow('Slowest', tv(tmU, 'ko', 'max'), tv(tmO, 'ko', 'max'))], tmMax) +
+    cap('FROM TURNOVERS WON · ' + tmU.toN + ' OF ' + tmU.toTot + ' v ' + tmO.toN + ' OF ' + tmO.toTot + ' SHOTS TIMED') + bfly([trow('Average', tA, tB), trow('Fastest', tv(tmU, 'to', 'min'), tv(tmO, 'to', 'min')), trow('Slowest', tv(tmU, 'to', 'max'), tv(tmO, 'to', 'max'))], tmMax) +
+    '</div>';
   var kU = r.ktm.us, kO = r.ktm.opp;
   function kv(x, w) { return x && x.n ? Math.round(x[w]) : null; }
   var kvMax = Math.max.apply(null, [1].concat([kv(kU, 'avg'), kv(kU, 'max'), kv(kO, 'avg'), kv(kO, 'max')].filter(function (v) { return v != null; })));
-  var kSub = (kv(kU, 'avg') != null && kv(kO, 'avg') != null) ? 'On average we took our kickouts ' + (kv(kU, 'avg') < kv(kO, 'avg') ? 'quicker than ' : kv(kU, 'avg') > kv(kO, 'avg') ? 'slower than ' : 'level with ') + opp + ' (' + kv(kU, 'avg') + 's v ' + kv(kO, 'avg') + 's).' : (kU.n || kO.n ? 'Not enough timed kickouts from both teams yet to compare.' : 'No kickouts could be timed: a kickout is timed when it follows a score or wide that was logged.');
-  var koTimeH = '<div style="' + CARD + '"><div style="font-size:19px;font-weight:800">How quickly kickouts were taken</div><div style="font-size:12.5px;color:#566176;margin:2px 0 4px">Time from the shot result being logged to the kickout being won, less ' + r.koDed + ' seconds for the ball to travel and for tagging. ' + kSub + '</div>' +
-    bfLegend(S.ownName, S.oppName) + cap('KICKOUTS TAKEN · ' + kU.n + ' v ' + kO.n + ' TIMED') + bfly([trow('Average', kv(kU, 'avg'), kv(kO, 'avg')), trow('Fastest', kv(kU, 'min'), kv(kO, 'min')), trow('Slowest', kv(kU, 'max'), kv(kO, 'max'))], kvMax) +
-    '<div style="border-top:1px solid #cfd7e3;margin-top:10px;padding-top:10px;font-size:11.5px;color:#566176">Timed kickouts: ' + own + ' <b>' + kU.n + ' of ' + kU.tot + '</b>, ' + opp + ' <b>' + kO.n + ' of ' + kO.tot + '</b>. A kickout is timed only when it follows a score or wide that was logged. The seconds taken off can be changed in Setup. Small samples, so treat these as pointers.</div></div>';
+  var kSub = (kv(kU, 'avg') != null && kv(kO, 'avg') != null) ? 'On average we took our kickouts ' + (kv(kU, 'avg') < kv(kO, 'avg') ? 'quicker than ' : kv(kU, 'avg') > kv(kO, 'avg') ? 'slower than ' : 'level with ') + opp + ' (' + kv(kU, 'avg') + 's v ' + kv(kO, 'avg') + 's).' : (kU.n || kO.n ? 'Not enough timed kickouts from both teams yet to compare.' : 'No kickouts could be timed in this game.');
+  var koTimeH = '<div style="' + CARD + '"><div style="font-size:19px;font-weight:800">How quickly kickouts were taken</div><div style="font-size:12.5px;color:#566176;margin:2px 0 4px">' + kSub + '</div>' +
+    bfLegend(S.ownName + ' · ' + kU.n + ' of ' + kU.tot + ' timed', S.oppName + ' · ' + kO.n + ' of ' + kO.tot + ' timed') + bfly([trow('Average', kv(kU, 'avg'), kv(kO, 'avg')), trow('Fastest', kv(kU, 'min'), kv(kO, 'min')), trow('Slowest', kv(kU, 'max'), kv(kO, 'max'))], kvMax) +
+    '</div>';
   function mapRow(a, b) { return lp ? '<div style="display:flex;gap:12px">' + a + b + '</div>' : ''; }
   /* page 3 */
   var fu = tt.us, fo = tt.opp;
@@ -1514,8 +1514,8 @@ var TYr = turnoverTypes(), toTypeTbl = TYr.tagged ? '<table style="width:100%;bo
   var noteH = '<div style="background:#e4e9f1;border-radius:14px;padding:14px 20px;font-size:11.5px;color:#566176;margin-top:auto"><div style="font-weight:700;color:#141b2b;margin-bottom:4px">About these numbers</div>Figures come from sideline tagging and depend on tagging accuracy. Small samples, such as shot speed and score sources, are pointers only. Productivity is points per 10 team possessions. ' + (S.possMode === 'auto' ? 'Possessions are counted automatically from the logged events, including rebounds after a post, block or save.' : 'Possessions come from the Possession taps.') + ' Conversion is scores divided by shots. Targets can be changed in Setup.</div>';
   function pg(inner) { return '<div style="' + base + '">' + inner + foot(0) + '</div>'; }
   var P2 = pg(tlH + tgtH + reviewH), all;
-  if (lp) all = [p1, P2, pg(hdr('Shot maps and shot timing') + mapRow(lp[0], lp[1]) + timeH + noteH), pg(hdr('Kickouts') + koH + mapRow(lp[3], lp[4])), pg(hdr('Kickout timing') + koTimeH), pg(hdr('Turnovers') + toH + mapRow(lp[2], lp[5]))];
-  else all = [p1, P2, pg(hdr('Kickouts and shot timing') + koH + timeH), pg(hdr('Kickout timing') + koTimeH), pg(hdr('Turnovers') + toH + noteH)];
+  if (lp) all = [p1, P2, pg(hdr('Shot maps and shot timing') + mapRow(lp[0], lp[1]) + timeH + noteH), pg(hdr('Kickouts') + koH + mapRow(lp[3], lp[4])), pg(hdr('Turnovers and kickout timing') + toH + mapRow(lp[2], lp[5]) + koTimeH)];
+  else all = [p1, P2, pg(hdr('Kickouts and timing') + koH + timeH + koTimeH), pg(hdr('Turnovers') + toH + noteH)];
   return all.map(function (pg, i) { return pg.split('#1c4fd6').join(CU).replace(/Page \d+ of \d+/, 'Page ' + (i + 1) + ' of ' + all.length); });
 }
 function openReport(stopClock) {
