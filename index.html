@@ -704,7 +704,7 @@ function newGame(teamId) {
   var np = Math.max(sq.reduce(function (m, p) { return Math.max(m, p.id); }, 0) + 1, t ? panelNext(t) : 1);
   var n = { gameId: newId(), date: today(), desc: '', ownName: t ? t.name : S.ownName, oppName: teamId === '_blank' ? 'Team B' : 'Opposition', ownCols: (t ? t.cols : S.ownCols).slice(), oppCols: OPP_COLS.slice(),
     sq: { us: sq, opp: [] }, start: { us: (t ? t.start : S.start.us).slice(), opp: [] },
-    events: [], redo: [], half: 1, base: 0, running: false, startedAt: 0, nextId: 1, nextPid: Math.max(np, t ? t.nextPid : S.nextPid), autoFree: S.autoFree, cloud: false,
+    events: [], redo: [], half: 1, base: 0, running: false, startedAt: 0, nextId: 1, nextPid: Math.max(np, t ? t.nextPid : S.nextPid), autoFree: S.autoFree, koDeduct: S.koDeduct, cloud: false,
     loc: S.loc || 'off', possMode: 'auto', targets: copyJ(t ? t.targets : targets()), teamId: t ? t.id : (teamId === '_blank' ? '' : (S.teamId || '')) };
   fillOpp(n);
   S = n; cloud.state = 'idle'; saveLocal();
@@ -1127,6 +1127,7 @@ function panelHtml() {
 function setupView() {
   return '<div class="view">' +
     '<div class="panel"><h2>Possessions</h2><div class="fld"><label for="possmode">How possessions are counted</label><select id="possmode" data-f="possmode"><option value="auto"' + (S.possMode === 'auto' ? ' selected' : '') + '>Automatic from the events (recommended)</option><option value="taps"' + (S.possMode === 'taps' ? ' selected' : '') + '>From my Possession taps</option></select></div><p class="muted" style="margin:8px 0 0;font-size:.85rem">Automatic: a possession starts when a team wins a kickout or a turnover, or is shown to have the ball by a shot or a turnover lost. Frees never start one, except that a free as the first action of a half shows who won the throw-in. It ends with a shot or a turnover. A shot that comes back off the post, a block or a save and is followed by another shot or turnover counts as a new possession. Right now: ' + esc(sn(S.ownName)) + ' ' + autoPoss().us + ' and ' + esc(sn(S.oppName)) + ' ' + autoPoss().opp + ' automatic, against ' + tapPoss('us') + ' and ' + tapPoss('opp') + ' from taps.</p></div>' +
+    '<div class="panel"><h2>Kickout timing</h2><div class="fld"><label for="kodeduct">Seconds taken off each kickout time, for the ball to travel and for tagging</label><input type="number" inputmode="decimal" min="0" max="30" step="0.5" id="kodeduct" data-f="kodeduct" value="' + koDeduct() + '"></div></div>' +
     '<div class="panel"><h2>Game</h2><div class="row"><div class="fld"><label for="desc">Description</label><input type="text" id="desc" data-f="desc" value="' + esc(S.desc) + '" placeholder="e.g. League round 3"></div><div class="fld cfld" style="flex-basis:150px"><label for="date">Date</label><input type="date" id="date" data-f="date" value="' + esc(S.date) + '"></div></div></div>' +
     '<div class="panel"><h2>Teams</h2>' + teamEdit('own', 'Your team', S.ownName, S.ownCols) + teamEdit('opp', 'Opposition', S.oppName, S.oppCols) + '<p class="muted" style="margin:8px 0 0;font-size:.85rem">Jersey is the main colour and Band is the second colour. Pick a Style for hoops, stripes, halves and more.</p></div>' +
     '<div class="panel"><h2>Scoring</h2><label class="chk"><input type="checkbox" id="autoFree" data-f="autoFree"' + (S.autoFree ? ' checked' : '') + '><span>Count Free Scored, Advanced Mark Scored, 45 Scored and Pen Scored in the score.<br><span class="muted">Leave off if you also tap Point (or Goal for a penalty) for those. Goal, Point and Point (2 pts) always count; a 2 pointer adds two points.</span></span></label></div>' +
@@ -1255,6 +1256,28 @@ function shotTiming(side) {
   function st(a) { if (!a.length) return null; var s = a.slice().sort(function (x, y) { return x - y; }), m = s.length >> 1; return { avg: a.reduce(function (x, y) { return x + y; }, 0) / a.length, med: s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2, min: s[0], max: s[s.length - 1] }; }
   return { ko: st(res.ko), koN: res.ko.length, koTot: n.ko, to: st(res.to), toN: res.to.length, toTot: n.to };
 }
+function koDeduct() { var v = S && S.koDeduct; return (typeof v === 'number' && isFinite(v) && v >= 0) ? v : 5; }
+/* Kickout timing: from the shot result (or dead-ball wide) being logged to the kickout being won, less a set number of seconds for the ball to travel and for tagging. Timed for the team taking the kickout. */
+function koTiming(side) {
+  var ev = S.events, ded = koDeduct(), vals = [], tot = 0;
+  var TRIG = SHOT_KEYS.concat(SHOT_END, DEADBALL, ['wide_ns']);
+  var SKIP = KO_DIST.concat(TT_KEYS, ['sub', 'possession', 'attack', 'chance']);
+  for (var i = 0; i < ev.length; i++) {
+    var e = ev[i], taker = null;
+    if (OWN_KO.indexOf(e.key) >= 0) taker = e.side; else if (OPP_KO.indexOf(e.key) >= 0) taker = e.side === 'us' ? 'opp' : 'us';
+    if (taker !== side) continue;
+    tot++;
+    for (var j = i - 1; j >= 0; j--) {
+      var f = ev[j]; if (f.half !== e.half) break;
+      if (SKIP.indexOf(f.key) >= 0) continue;
+      if (TRIG.indexOf(f.key) >= 0 && f.side !== side) { var d = (e.t - f.t) / 1000; if (d >= 0 && d <= 120) vals.push(Math.max(0, d - ded)); }
+      break;
+    }
+  }
+  if (!vals.length) return { n: 0, tot: tot, avg: null, med: null, min: null, max: null };
+  var q = vals.slice().sort(function (x, y) { return x - y; }), m = q.length >> 1;
+  return { n: vals.length, tot: tot, avg: vals.reduce(function (x, y) { return x + y; }, 0) / vals.length, med: q.length % 2 ? q[m] : (q[m - 1] + q[m]) / 2, min: q[0], max: q[q.length - 1] };
+}
 function reportData() {
   var d = derive(), D = dashData(d), tt = { us: sideTotals(d, 'us'), opp: sideTotals(d, 'opp') }, T = targets(), final = S.half >= 2;
   var h1max = 0, h2max = 0, h3max = 0, h2any = false, h3any = false;
@@ -1288,7 +1311,7 @@ function reportData() {
   var cards = S.events.filter(function (e) { return e.key === 'red' || e.key === 'yellow' || e.key === 'black'; }).map(function (e) { return { key: e.key, side: e.side, who: e.pid == null ? sideName(e.side) : pname(e.pid), min: Math.floor(gameMin(e, h1)) + 1 }; });
   return { d: d, D: D, tt: tt, T: T, M: M, rows: rows, final: final, h1: h1, h2: h2, h3: h3, total: total, steps: steps, maxPts: maxPts, scorers: sc, noScore: none, cards: cards,
     kot: { us: ktype('us', OWN_KO.concat(OPP_KO)), opp: ktype('opp', OWN_KO.concat(OPP_KO)) }, kor: { us: ktype('us', KO_DIST), opp: ktype('opp', KO_DIST) },
-    tm: { us: shotTiming('us'), opp: shotTiming('opp') } };
+    tm: { us: shotTiming('us'), opp: shotTiming('opp') }, ktm: { us: koTiming('us'), opp: koTiming('opp') }, koDed: koDeduct() };
 }
 function possv(n) { return /['’]s$/i.test(n) ? n : n + (/s$/i.test(n) ? '’' : '’s'); }
 function sn(n) { return n.length > 14 ? n.slice(0, 13) + '\u2026' : n; }
@@ -1467,6 +1490,13 @@ var TYr = turnoverTypes(), toTypeTbl = TYr.tagged ? '<table style="width:100%;bo
     bfLegend(S.ownName, S.oppName) + cap('FROM KICKOUTS WON · ' + tmU.koN + ' v ' + tmO.koN + ' SHOTS TIMED') + bfly([trow('Average', kA, kB), trow('Fastest', tv(tmU, 'ko', 'min'), tv(tmO, 'ko', 'min')), trow('Slowest', tv(tmU, 'ko', 'max'), tv(tmO, 'ko', 'max'))], tmMax) +
     cap('FROM TURNOVERS WON · ' + tmU.toN + ' v ' + tmO.toN + ' SHOTS TIMED') + bfly([trow('Average', tA, tB), trow('Fastest', tv(tmU, 'to', 'min'), tv(tmO, 'to', 'min')), trow('Slowest', tv(tmU, 'to', 'max'), tv(tmO, 'to', 'max'))], tmMax) +
     '<div style="border-top:1px solid #cfd7e3;margin-top:10px;padding-top:10px;font-size:11.5px;color:#566176">Timed possessions that ended in a shot from play, or in a free or mark that led to a shot: ' + own + ' <b>' + tmU.koN + ' of ' + tmU.koTot + '</b> kickout and <b>' + tmU.toN + ' of ' + tmU.toTot + '</b> turnover possessions; ' + opp + ' <b>' + tmO.koN + ' of ' + tmO.koTot + '</b> and <b>' + tmO.toN + ' of ' + tmO.toTot + '</b>. Small samples, so treat these as pointers.</div></div>';
+  var kU = r.ktm.us, kO = r.ktm.opp;
+  function kv(x, w) { return x && x.n ? Math.round(x[w]) : null; }
+  var kvMax = Math.max.apply(null, [1].concat([kv(kU, 'avg'), kv(kU, 'max'), kv(kO, 'avg'), kv(kO, 'max')].filter(function (v) { return v != null; })));
+  var kSub = (kv(kU, 'avg') != null && kv(kO, 'avg') != null) ? 'On average we took our kickouts ' + (kv(kU, 'avg') < kv(kO, 'avg') ? 'quicker than ' : kv(kU, 'avg') > kv(kO, 'avg') ? 'slower than ' : 'level with ') + opp + ' (' + kv(kU, 'avg') + 's v ' + kv(kO, 'avg') + 's).' : (kU.n || kO.n ? 'Not enough timed kickouts from both teams yet to compare.' : 'No kickouts could be timed: a kickout is timed when it follows a score or wide that was logged.');
+  var koTimeH = '<div style="' + CARD + '"><div style="font-size:19px;font-weight:800">How quickly kickouts were taken</div><div style="font-size:12.5px;color:#566176;margin:2px 0 4px">Time from the shot result being logged to the kickout being won, less ' + r.koDed + ' seconds for the ball to travel and for tagging. ' + kSub + '</div>' +
+    bfLegend(S.ownName, S.oppName) + cap('KICKOUTS TAKEN · ' + kU.n + ' v ' + kO.n + ' TIMED') + bfly([trow('Average', kv(kU, 'avg'), kv(kO, 'avg')), trow('Fastest', kv(kU, 'min'), kv(kO, 'min')), trow('Slowest', kv(kU, 'max'), kv(kO, 'max'))], kvMax) +
+    '<div style="border-top:1px solid #cfd7e3;margin-top:10px;padding-top:10px;font-size:11.5px;color:#566176">Timed kickouts: ' + own + ' <b>' + kU.n + ' of ' + kU.tot + '</b>, ' + opp + ' <b>' + kO.n + ' of ' + kO.tot + '</b>. A kickout is timed only when it follows a score or wide that was logged. The seconds taken off can be changed in Setup. Small samples, so treat these as pointers.</div></div>';
   function mapRow(a, b) { return lp ? '<div style="display:flex;gap:12px">' + a + b + '</div>' : ''; }
   /* page 3 */
   var fu = tt.us, fo = tt.opp;
@@ -1484,8 +1514,8 @@ var TYr = turnoverTypes(), toTypeTbl = TYr.tagged ? '<table style="width:100%;bo
   var noteH = '<div style="background:#e4e9f1;border-radius:14px;padding:14px 20px;font-size:11.5px;color:#566176;margin-top:auto"><div style="font-weight:700;color:#141b2b;margin-bottom:4px">About these numbers</div>Figures come from sideline tagging and depend on tagging accuracy. Small samples, such as shot speed and score sources, are pointers only. Productivity is points per 10 team possessions. ' + (S.possMode === 'auto' ? 'Possessions are counted automatically from the logged events, including rebounds after a post, block or save.' : 'Possessions come from the Possession taps.') + ' Conversion is scores divided by shots. Targets can be changed in Setup.</div>';
   function pg(inner) { return '<div style="' + base + '">' + inner + foot(0) + '</div>'; }
   var P2 = pg(tlH + tgtH + reviewH), all;
-  if (lp) all = [p1, P2, pg(hdr('Shot maps and shot timing') + mapRow(lp[0], lp[1]) + timeH + noteH), pg(hdr('Kickouts') + koH + mapRow(lp[3], lp[4])), pg(hdr('Turnovers') + toH + mapRow(lp[2], lp[5]))];
-  else all = [p1, P2, pg(hdr('Kickouts and shot timing') + koH + timeH), pg(hdr('Turnovers') + toH + noteH)];
+  if (lp) all = [p1, P2, pg(hdr('Shot maps and shot timing') + mapRow(lp[0], lp[1]) + timeH + noteH), pg(hdr('Kickouts') + koH + mapRow(lp[3], lp[4])), pg(hdr('Kickout timing') + koTimeH), pg(hdr('Turnovers') + toH + mapRow(lp[2], lp[5]))];
+  else all = [p1, P2, pg(hdr('Kickouts and shot timing') + koH + timeH), pg(hdr('Kickout timing') + koTimeH), pg(hdr('Turnovers') + toH + noteH)];
   return all.map(function (pg, i) { return pg.split('#1c4fd6').join(CU).replace(/Page \d+ of \d+/, 'Page ' + (i + 1) + ' of ' + all.length); });
 }
 function openReport(stopClock) {
@@ -1785,6 +1815,7 @@ document.addEventListener('change', function (ev) {
   var i = Number(el.dataset.i), sd = el.dataset.s;
   if (f === 'ownName') { var nn = el.value.trim() || 'Our team', lt = loadTeams().filter(function (x) { return x.id === S.teamId; })[0]; if (lt && nn !== lt.name) { S.teamId = ''; showToast('Renamed for this game only. It is no longer linked to the saved team, so its panel and squad are untouched.'); } S.ownName = nn; }
   else if (f === 'oppName') S.oppName = el.value.trim() || 'Opposition';
+  else if (f === 'kodeduct') { var kd = parseFloat(el.value); if (isFinite(kd) && kd >= 0 && kd <= 30) S.koDeduct = kd; }
   else if (f === 'desc') S.desc = el.value.trim();
   else if (f === 'date') S.date = el.value || today();
   else if (/^(own|opp)C[01]$/.test(f)) { (f.slice(0, 3) === 'own' ? S.ownCols : S.oppCols)[Number(f.charAt(4))] = el.value; }
