@@ -1232,12 +1232,14 @@ function shotTiming(side) {
     else if (e.side === o && TO_LOST.indexOf(e.key) >= 0) kind = 'to';
     if (!kind) continue;
     n[kind]++;
-    var free = false, found = null;
+    var free = false, found = null, freeAt = null;
     for (var j = i + 1; j < ev.length; j++) {
       var f = ev[j]; if (f.key === 'sub') continue;
       if (f.half !== e.half) break;
       if (f.side === side) {
-        if (f.key === 'free_won_dh' || f.key === 'free_won_ah' || f.key === 'am_won') free = true;
+        if (f.key === 'free_won_dh' || f.key === 'free_won_ah' || f.key === 'am_won') { free = true; freeAt = f.t; }
+        /* A free or mark that led to a shot ends the timing at the moment it was awarded. With several frees in a row, the last one before the shot counts. */
+        if (['free_scored','free_scored2','free_missed','free_missed2','am_scored','am_missed'].indexOf(f.key) >= 0 && freeAt != null) { found = (freeAt - e.t) / 1000; break; }
         if (TO_LOST.indexOf(f.key) >= 0 || ['foot_lost','hand_lost','free_con_dh','free_con_ah'].indexOf(f.key) >= 0) break;
         if (OWN_KO.indexOf(f.key) >= 0 || OPP_KO.indexOf(f.key) >= 0 || TO_WON.indexOf(f.key) >= 0) break;
         if (SHOT_KEYS.indexOf(f.key) >= 0) {
@@ -1394,7 +1396,7 @@ var TYr = turnoverTypes(), toTypeTbl = TYr.tagged ? '<table style="width:100%;bo
   function rangeTbl(c1, c2) { return [['short', 'Short'], ['mid', 'Mid'], ['long', 'Long']].map(function (k) { return tr(k[1], c1[k[0]] || 0, c2[k[0]] || 0, (c1[k[0]] || 0) > (c2[k[0]] || 0) ? 'a' : (c2[k[0]] || 0) > (c1[k[0]] || 0) ? 'b' : ''); }).join(''); }
   function srcTbl() { return ['Own KO', 'Opp KO', 'Turnover', 'Throw-in'].map(function (k) { var a = u.src[k], b = o.src[k]; return tr({ 'Own KO': 'Own kickout won', 'Opp KO': 'Opp. kickout won', 'Turnover': 'Turnover won', 'Throw-in': 'Throw-in' }[k], fg(a), fg(b)); }).join(''); }
   function tm(x) { return x ? Math.round(x.avg) + 's' : '–'; }
-  var tU = r.tm.us, tO = r.tm.opp, kt = '<div style="margin-top:10px;font-size:11px;color:#566176">Average seconds. Timed possessions that reached a shot from play: ' + own + ' ' + tU.koN + ' of ' + tU.koTot + ' kickouts and ' + tU.toN + ' of ' + tU.toTot + ' turnovers; ' + opp + ' ' + tO.koN + ' of ' + tO.koTot + ' and ' + tO.toN + ' of ' + tO.toTot + '. Small samples.</div>';
+  var tU = r.tm.us, tO = r.tm.opp, kt = '<div style="margin-top:10px;font-size:11px;color:#566176">Average seconds. Timed possessions that reached a shot from play, or a free or mark that led to a shot: ' + own + ' ' + tU.koN + ' of ' + tU.koTot + ' kickouts and ' + tU.toN + ' of ' + tU.toTot + ' turnovers; ' + opp + ' ' + tO.koN + ' of ' + tO.koTot + ' and ' + tO.toN + ' of ' + tO.toTot + '. Small samples.</div>';
   function hdr(t) { return '<div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font-size:20px;font-weight:800">' + t + '</div><div style="font-size:11px;color:#566176">' + own + ' v ' + opp + '</div></div>'; }
   var shootH = '<div style="display:flex;gap:12px"><div style="flex:1 1 0;min-width:0;' + CARD + '"><div style="font-size:16px;font-weight:700">Where the points came from</div><div style="font-size:12px;color:#566176;margin-bottom:8px">The possession that led to each score.</div><table class="fx" style="table-layout:fixed;width:100%;border-collapse:collapse;font-size:12.5px"><thead>' + th('Source', esc(sn(S.ownName)), esc(sn(S.oppName))) + '</thead><tbody>' + srcTbl() + '</tbody></table>' +
     (facts[0] ? '<div style="margin-top:10px;font-size:12px"><b>' + esc(facts[0].t) + '</b></div>' : '') + '</div>' +
@@ -1464,7 +1466,7 @@ var TYr = turnoverTypes(), toTypeTbl = TYr.tagged ? '<table style="width:100%;bo
   var timeH = '<div style="' + CARD + '"><div style="font-size:19px;font-weight:800">How quickly we got a shot from play away</div><div style="font-size:12.5px;color:#566176;margin:2px 0 4px">Time from winning the ball to the first shot from play (frees excluded). ' + tmSub + '</div>' +
     bfLegend(S.ownName, S.oppName) + cap('FROM KICKOUTS WON · ' + tmU.koN + ' v ' + tmO.koN + ' SHOTS TIMED') + bfly([trow('Average', kA, kB), trow('Fastest', tv(tmU, 'ko', 'min'), tv(tmO, 'ko', 'min')), trow('Slowest', tv(tmU, 'ko', 'max'), tv(tmO, 'ko', 'max'))], tmMax) +
     cap('FROM TURNOVERS WON · ' + tmU.toN + ' v ' + tmO.toN + ' SHOTS TIMED') + bfly([trow('Average', tA, tB), trow('Fastest', tv(tmU, 'to', 'min'), tv(tmO, 'to', 'min')), trow('Slowest', tv(tmU, 'to', 'max'), tv(tmO, 'to', 'max'))], tmMax) +
-    '<div style="border-top:1px solid #cfd7e3;margin-top:10px;padding-top:10px;font-size:11.5px;color:#566176">Timed possessions that ended in a shot from play: ' + own + ' <b>' + tmU.koN + ' of ' + tmU.koTot + '</b> kickout and <b>' + tmU.toN + ' of ' + tmU.toTot + '</b> turnover possessions; ' + opp + ' <b>' + tmO.koN + ' of ' + tmO.koTot + '</b> and <b>' + tmO.toN + ' of ' + tmO.toTot + '</b>. Small samples, so treat these as pointers.</div></div>';
+    '<div style="border-top:1px solid #cfd7e3;margin-top:10px;padding-top:10px;font-size:11.5px;color:#566176">Timed possessions that ended in a shot from play, or in a free or mark that led to a shot: ' + own + ' <b>' + tmU.koN + ' of ' + tmU.koTot + '</b> kickout and <b>' + tmU.toN + ' of ' + tmU.toTot + '</b> turnover possessions; ' + opp + ' <b>' + tmO.koN + ' of ' + tmO.koTot + '</b> and <b>' + tmO.toN + ' of ' + tmO.toTot + '</b>. Small samples, so treat these as pointers.</div></div>';
   function mapRow(a, b) { return lp ? '<div style="display:flex;gap:12px">' + a + b + '</div>' : ''; }
   /* page 3 */
   var fu = tt.us, fo = tt.opp;
