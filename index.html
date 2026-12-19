@@ -1174,8 +1174,8 @@ var PS_MOD = ['free_scored','free_scored2','am_scored','fortyfive','pen_scored',
 var PS_LOST = TO_LOST.concat(['foot_lost','hand_lost']);
 var PS_FW = ['free_won_dh','free_won_ah','am_won'], PS_FC = ['free_con_dh','free_con_ah'];
 function autoPoss() {
-  var P = { us: 0, opp: 0 }, starts = {}, holder = null, prev = null, half = 0, lastLost = null, lastStart = null, first = true, links = turnoverLinks().link;
-  function start(side, e) { P[side]++; holder = side; lastStart = { side: side, t: e.t, half: e.half }; starts[e.id] = (starts[e.id] || '') + (starts[e.id] ? '+' : '') + side; }
+  var P = { us: 0, opp: 0 }, starts = {}, holder = null, prev = null, half = 0, lastLost = null, first = true, links = turnoverLinks().link;
+  function start(side, e) { P[side]++; holder = side; starts[e.id] = (starts[e.id] || '') + (starts[e.id] ? '+' : '') + side; }
   /* A Wide (No Shot) stat logged by the team that lost the ball, within 20 seconds of the turnover, means the ball went out of play and a kickout follows. The kickout then starts the other team's possession, not the turnover. Each wide is used for one turnover. */
   var wides = S.events.filter(function (w) { return w.key === 'wide_ns'; }), usedW = {};
   function wideNear(side, e) { for (var i = 0; i < wides.length; i++) { var w = wides[i]; if (!usedW[w.id] && w.side === side && w.half === e.half && Math.abs(w.t - e.t) <= 20000) { usedW[w.id] = 1; return true; } } return false; }
@@ -1183,9 +1183,8 @@ function autoPoss() {
     if (e.half !== half) { half = e.half; holder = null; prev = null; lastLost = null; first = true; }
     var k = e.key, X = e.side, O = X === 'us' ? 'opp' : 'us';
     if (TO_WON.indexOf(k) >= 0 && wideNear(O, e)) holder = null;
-    /* A turnover won within 10 seconds of the same team already starting a possession, with no loss logged between, is the same possession (for example a free won and then the turnover). */
-    else if (TO_WON.indexOf(k) >= 0 && holder === X && lastStart && lastStart.side === X && lastStart.half === e.half && e.t - lastStart.t <= 10000) { /* same possession */ }
-    else if (OWN_KO.indexOf(k) >= 0 || OPP_KO.indexOf(k) >= 0 || TO_WON.indexOf(k) >= 0) start(X, e);
+    /* Possessions are built from kickouts, turnovers and shots only. A turnover won before anything else in a half means the other team had the ball from the throw-in. */
+    else if (OWN_KO.indexOf(k) >= 0 || OPP_KO.indexOf(k) >= 0 || TO_WON.indexOf(k) >= 0) { if (TO_WON.indexOf(k) >= 0 && first && holder === null) start(O, e); start(X, e); }
     else if (PS_LOST.indexOf(k) >= 0) {
       if (lastLost && lastLost.side === X && e.t - lastLost.t <= 8000) return;
       lastLost = { side: X, t: e.t };
@@ -1194,8 +1193,7 @@ function autoPoss() {
       if (holder !== X && !shootTO) start(X, e);
       if (wideNear(X, e)) holder = null; else start(O, e);
     }
-    else if (PS_FW.indexOf(k) >= 0) { if (first && holder === null) { if (e.t <= 30000) start(O, e); start(X, e); } } /* a free won in the first 30 seconds of a half means the other team had the throw-in */
-    else if (PS_FC.indexOf(k) >= 0) { if (first && holder === null) start(O, e); }
+    else if (PS_FW.indexOf(k) >= 0 || PS_FC.indexOf(k) >= 0) return; /* frees do not start or end a possession */
     else if (SHOT_KEYS.indexOf(k) >= 0 || PS_MOD.indexOf(k) >= 0) {
       var pk = prev && prev.side === X && prev.half === e.half && (SHOT_KEYS.indexOf(prev.key) >= 0 || PS_MOD.indexOf(prev.key) >= 0) && e.t - prev.t < 20000 && holder === null &&
         ((PS_MOD.indexOf(k) >= 0) !== (PS_MOD.indexOf(prev.key) >= 0) || (PS_MOD.indexOf(k) >= 0 && PS_MOD.indexOf(prev.key) >= 0));
