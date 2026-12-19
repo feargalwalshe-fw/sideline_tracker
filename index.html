@@ -687,7 +687,7 @@ function initCloud() {
 function syncTeam() {
   if (!S.teamId) return;
   var ts = loadTeams(), t = ts.filter(function (x) { return x.id === S.teamId; })[0]; if (!t) return;
-  t.name = S.ownName; t.cols = S.ownCols.slice(); t.targets = copyJ(targets());
+  t.cols = S.ownCols.slice(); t.targets = copyJ(targets());
   t.sq = S.sq.us.map(function (p) { return { id: p.id, no: p.no, name: p.name }; }); t.start = S.start.us.slice();
   /* The club panel keeps every player ever in the squad with the same ID, so stats stay linked across games. Players are never deleted from it. */
   var pan = t.panel || (t.panel = []);
@@ -699,12 +699,13 @@ function bumpPid() { var t = loadTeams().filter(function (x) { return x.id === S
 function newGame(teamId) {
   flushCloud();
   var t = loadTeams().filter(function (x) { return x.id === teamId; })[0] || null;
+  if (teamId === '_blank') { t = blankTeam('', 'Team A', ['#1c4fd6', '#ffffff']); t.id = ''; }
   var sq = (t ? t.sq : S.sq.us).map(function (p) { return { id: p.id, no: p.no, name: p.name }; });
   var np = Math.max(sq.reduce(function (m, p) { return Math.max(m, p.id); }, 0) + 1, t ? panelNext(t) : 1);
-  var n = { gameId: newId(), date: today(), desc: '', ownName: t ? t.name : S.ownName, oppName: 'Opposition', ownCols: (t ? t.cols : S.ownCols).slice(), oppCols: OPP_COLS.slice(),
+  var n = { gameId: newId(), date: today(), desc: '', ownName: t ? t.name : S.ownName, oppName: teamId === '_blank' ? 'Team B' : 'Opposition', ownCols: (t ? t.cols : S.ownCols).slice(), oppCols: OPP_COLS.slice(),
     sq: { us: sq, opp: [] }, start: { us: (t ? t.start : S.start.us).slice(), opp: [] },
     events: [], redo: [], half: 1, base: 0, running: false, startedAt: 0, nextId: 1, nextPid: Math.max(np, t ? t.nextPid : S.nextPid), autoFree: S.autoFree, cloud: false,
-    loc: S.loc || 'off', possMode: 'auto', targets: copyJ(t ? t.targets : targets()), teamId: t ? t.id : (S.teamId || '') };
+    loc: S.loc || 'off', possMode: 'auto', targets: copyJ(t ? t.targets : targets()), teamId: t ? t.id : (teamId === '_blank' ? '' : (S.teamId || '')) };
   fillOpp(n);
   S = n; cloud.state = 'idle'; saveLocal();
 }
@@ -1025,7 +1026,7 @@ function dashView(d) {
 function gamesView() {
   var cur = '<div class="panel"><h2>This game</h2><div class="gt">' + esc(S.ownName) + ' v ' + esc(S.oppName) + '</div><div class="muted">' + esc(S.date) + (S.desc ? ' · ' + esc(S.desc) : '') + '</div>' +
     '<p class="muted" id="cloudstat" style="margin:8px 0">' + esc(cloudText()) + '</p>' +
-    (ui.newPick ? '<div class="muted" style="margin:0 0 6px">Which team are you recording?</div><div class="row">' + loadTeams().map(function (t) { return '<button class="btn primary" data-act="newgameFor" data-v="' + esc(t.id) + '">' + esc(t.name) + '</button>'; }).join('') + '<button class="btn" data-act="newgameCancel">Cancel</button></div>' : '<div class="row"><button class="btn danger" data-act="newgame">New game</button></div>') +
+    (ui.newPick ? '<div class="muted" style="margin:0 0 6px">Which team are you recording?</div><div class="row">' + loadTeams().map(function (t) { return '<span class="row" style="gap:2px;flex-wrap:nowrap"><button class="btn primary" data-act="newgameFor" data-v="' + esc(t.id) + '">' + esc(t.name) + '</button><button class="btn" data-act="renameTeam" data-v="' + esc(t.id) + '" title="Rename this saved team" aria-label="Rename ' + esc(t.name) + '">✎</button></span>'; }).join('') + '<button class="btn" data-act="newgameFor" data-v="_blank">Two other teams (blank)</button><button class="btn" data-act="newgameCancel">Cancel</button></div><p class="muted" style="margin:6px 0">"Two other teams" starts a clean game, Team A v Team B, with no saved panel or squad. Rename them in Setup.</p>' : '<div class="row"><button class="btn danger" data-act="newgame">New game</button></div>') +
     '<p class="muted" style="margin:8px 0 0;font-size:.85rem">A new game loads the team you pick with its saved squad, colours and targets. Your team is always on the left. This game stays in the list below.</p></div>';
   var lg = localGames(), rowsById = {}, note = '', list;
   ui.games.forEach(function (g) { rowsById[g.id] = g; });
@@ -1723,6 +1724,7 @@ document.addEventListener('click', function (ev) {
   }
   else if (a === 'newgame') { ui.newPick = true; }
   else if (a === 'newgameCancel') { ui.newPick = false; }
+  else if (a === 'renameTeam') { var rts = loadTeams(), rt = rts.filter(function (x) { return x.id === v; })[0]; if (rt) { var rn = window.prompt('Rename saved team', rt.name); if (rn && rn.trim()) { rt.name = rn.trim(); saveTeams(rts); if (S.teamId === rt.id) S.ownName = rt.name; save(); } } }
   else if (a === 'newgameFor') { ui.newPick = false; newGame(v); ui.tab = 'team'; window.scrollTo(0, 0); }
   else if (a === 'blankSquad') { if (!S.events.length) { S.sq.us.forEach(function (p) { p.name = 'Player ' + p.no; }); save(); } }
   else if (a === 'openGame') { openGame(v); return; }
@@ -1778,7 +1780,7 @@ document.addEventListener('click', function (ev) {
 document.addEventListener('change', function (ev) {
   var el = ev.target, f = el.dataset && el.dataset.f; if (!f) return;
   var i = Number(el.dataset.i), sd = el.dataset.s;
-  if (f === 'ownName') S.ownName = el.value.trim() || 'Our team';
+  if (f === 'ownName') { var nn = el.value.trim() || 'Our team', lt = loadTeams().filter(function (x) { return x.id === S.teamId; })[0]; if (lt && nn !== lt.name) { S.teamId = ''; showToast('Renamed for this game only. It is no longer linked to the saved team, so its panel and squad are untouched.'); } S.ownName = nn; }
   else if (f === 'oppName') S.oppName = el.value.trim() || 'Opposition';
   else if (f === 'desc') S.desc = el.value.trim();
   else if (f === 'date') S.date = el.value || today();
