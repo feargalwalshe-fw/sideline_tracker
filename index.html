@@ -1272,8 +1272,10 @@ function shotTiming(side) {
         if (OWN_KO.indexOf(f.key) >= 0 || OPP_KO.indexOf(f.key) >= 0 || TO_WON.indexOf(f.key) >= 0) break;
         if (SHOT_KEYS.indexOf(f.key) >= 0) {
           var a = ev[j - 1], b = ev[j + 1];
-          var isfree = free || [a, b].some(function (x) { return x && x.side === side && FREEK.indexOf(x.key) >= 0; });
-          if (!isfree) found = (f.t - e.t) / 1000;
+          /* A shot logged right next to a free or mark shot is that dead-ball shot (timed to when the free was awarded). Any other shot is timed at the shot, even after a free. */
+          var deadShot = [a, b].some(function (x) { return x && x.side === side && FREEK.indexOf(x.key) >= 0; });
+          if (deadShot) { if (freeAt != null) found = (freeAt - e.t) / 1000; }
+          else found = (f.t - e.t) / 1000;
           break;
         }
       } else if (OWN_KO.indexOf(f.key) >= 0 || OPP_KO.indexOf(f.key) >= 0 || TO_WON.indexOf(f.key) >= 0 || SHOT_KEYS.indexOf(f.key) >= 0 || f.key === 'attack' || f.key === 'possession') break;
@@ -1288,16 +1290,19 @@ function koDeduct() { var v = S && S.koDeduct; return (typeof v === 'number' && 
 function koTiming(side) {
   var ev = S.events, ded = koDeduct(), vals = [], tot = 0;
   var TRIG = SHOT_KEYS.concat(SHOT_END, DEADBALL, ['wide_ns']);
-  var SKIP = KO_DIST.concat(TT_KEYS, ['sub', 'possession', 'attack', 'chance']);
+  var SKIP = KO_DIST.concat(TT_KEYS, ['possession', 'attack', 'chance']);
   for (var i = 0; i < ev.length; i++) {
     var e = ev[i], taker = null;
     if (OWN_KO.indexOf(e.key) >= 0) taker = e.side; else if (OPP_KO.indexOf(e.key) >= 0) taker = e.side === 'us' ? 'opp' : 'us';
     if (taker !== side) continue;
     tot++;
+    var subSeen = false;
     for (var j = i - 1; j >= 0; j--) {
       var f = ev[j]; if (f.half !== e.half) break;
+      if (f.key === 'sub') { subSeen = true; continue; }
       if (SKIP.indexOf(f.key) >= 0) continue;
-      if (TRIG.indexOf(f.key) >= 0 && f.side !== side) { var d = (e.t - f.t) / 1000; if (d >= 0 && d <= 120) vals.push(Math.max(0, d - ded)); }
+      /* Not timed if a substitution came between the shot and the kickout, or if it took over a minute (a likely delay in the match). */
+      if (TRIG.indexOf(f.key) >= 0 && f.side !== side && !subSeen) { var d = (e.t - f.t) / 1000; if (d >= 0 && d <= 60) vals.push(Math.max(0, d - ded)); }
       break;
     }
   }
