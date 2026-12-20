@@ -1547,7 +1547,7 @@ var TYr = turnoverTypes(), toTypeTbl = TYr.tagged ? '<table style="width:100%;bo
   var noteH = '<div style="background:#e4e9f1;border-radius:14px;padding:14px 20px;font-size:11.5px;color:#566176;margin-top:auto"><div style="font-weight:700;color:#141b2b;margin-bottom:4px">About these numbers</div>Figures come from sideline tagging and depend on tagging accuracy. Small samples, such as shot speed and score sources, are pointers only. Productivity is points per 10 team possessions. ' + (S.possMode === 'auto' ? 'Possessions are counted automatically from the logged events, including rebounds after a post, block or save.' : 'Possessions come from the Possession taps.') + ' Conversion is scores divided by shots. Targets can be changed in Setup.</div>';
   function pg(inner) { return '<div style="' + base + '">' + inner + foot(0) + '</div>'; }
   var P2 = pg(tlH + tgtH + reviewH), all;
-  if (lp) all = [p1, P2, pg(hdr('Shot maps and shot timing') + mapRow(lp[0], lp[1]) + timeH + noteH), pg(hdr('Kickouts') + koH + mapRow(lp[3], lp[4])), pg(hdr('Turnovers and kickout timing') + toH + mapRow(lp[2], lp[5]) + koTimeH)];
+  if (lp) all = [p1, P2, pg(hdr('Shot maps and shot timing') + mapRow(lp[0], lp[1]) + timeH + noteH), pg(hdr('Kickouts and kickout timing') + koH + koTimeH + mapRow(lp[3], lp[4])), pg(hdr('Turnovers') + toH + mapRow(lp[2], lp[5]))];
   else all = [p1, P2, pg(hdr('Kickouts and timing') + koH + timeH + koTimeH), pg(hdr('Turnovers') + toH + noteH)];
   return all.map(function (pg, i) { return pg.split('#1c4fd6').join(CU).replace(/Page \d+ of \d+/, 'Page ' + (i + 1) + ' of ' + all.length); });
 }
@@ -1734,7 +1734,7 @@ function locPages() {
       if (!mine && !theirs) return; tot++;
       if (e.loc) { n++; inner += mapMarker(e.loc, 'dot', mine ? (side === 'us' ? BLUE : DARK) : (side === 'us' ? DARK : BLUE)); if (mine) wonBy++; else lostBy++; }
     });
-    return card(esc(sn(sideName(side))) + ' kickouts', n + ' of ' + tot + ' placed', staticPitch(W, inner, top + ' attack'), leg([lgDot(side === 'us' ? BLUE : DARK) + esc(sn(sideName(side))) + ' won ' + wonBy, lgDot(side === 'us' ? DARK : BLUE) + esc(sn(sideName(other))) + ' won ' + lostBy]));
+    return card(esc(sn(sideName(side))) + ' kickouts', n + ' of ' + tot + ' placed', staticPitch(140, inner, top + ' attack'), leg([lgDot(side === 'us' ? BLUE : DARK) + esc(sn(sideName(side))) + ' won ' + wonBy, lgDot(side === 'us' ? DARK : BLUE) + esc(sn(sideName(other))) + ' won ' + lostBy]));
   }
   function toCard(won) {
     var inner = '', n = 0, t = 0;
