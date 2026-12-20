@@ -274,6 +274,8 @@ h3.sub { font-family: var(--font-display); font-size: 1rem; letter-spacing: .06e
 .pksub { margin: 0 0 8px; font-size: .9rem; }
 .pk-pitch { position: relative; aspect-ratio: 90 / 145; width: min(100%, calc((100dvh - 230px) * 90 / 145)); margin: 0 auto; border-radius: 10px; overflow: hidden; cursor: crosshair; touch-action: manipulation; }
 .pk-pitch .field { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pk-pitch .mk.pop { width: 24px; height: 24px; margin: -12px 0 0 -12px; box-shadow: 0 0 0 5px rgba(224,34,43,.35), 0 0 0 2px rgba(0,0,0,.4); animation: mkpop .35s ease-out; }
+@keyframes mkpop { from { transform: scale(2.2); opacity: .4; } to { transform: scale(1); opacity: 1; } }
 .pk-pitch .mk { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #fff; border: 3px solid #e0222b; box-shadow: 0 0 0 2px rgba(0,0,0,.4); }
 .pk-end { position: absolute; left: 0; right: 0; text-align: center; font-size: .72rem; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #000; pointer-events: none; }
 .pk-end.top { top: 3px; }
@@ -1585,12 +1587,13 @@ function pickerHtml() {
     cur = e.loc; title = 'Add locations · ' + (pk.i + 1) + ' of ' + ids.length;
     ctrl = '<div class="row"><button class="btn" data-act="fillBack"' + (pk.i ? '' : ' disabled') + '>Back</button><button class="btn" data-act="fillSkip">Skip</button><button class="btn primary" data-act="fillDone">Done</button></div>';
   } else { e = S.events.filter(function (x) { return x.id === pk.id; })[0]; if (!e) return ''; cur = e.loc; title = 'Where did this happen?'; ctrl = '<div class="row"><button class="btn" data-act="pickSkip">Skip</button></div>'; }
+  if (pk.placed) { title = 'Placed. Tap again to move it.'; ctrl = '<div class="row"><button class="btn primary" data-act="pickOk">OK</button></div>'; }
   var sub = pk.kind === 'draft' ? '' : evDesc(e);
   if (pk.kind === 'draft') ctrl = '<div class="row"><button class="btn" data-act="pickSkip">Cancel</button>' + (cur ? '<button class="btn danger" data-act="pickClear">Clear location</button>' : '') + '</div>';
   else if (pk.kind === 'event' || pk.kind === 'fill') ctrl = ctrl.replace('</div>', (cur ? '<button class="btn danger" data-act="pickClear">Clear</button>' : '') + '</div>');
   return '<div class="scrim pickscrim" data-act="pickBg"><div class="pickbox"><div class="hd"><h2>' + esc(title) + '</h2>' + ctrl + '</div>' +
     (sub ? '<div class="pksub"><b>' + esc(sub) + '</b></div>' : '') +
-    '<div class="pk-pitch" data-act="place">' + fieldSvg() + markHtml(cur, 'cur') + '<span class="pk-end top">' + esc(S.ownName) + ' attack ↑</span></div></div></div>';
+    '<div class="pk-pitch" data-act="place">' + fieldSvg() + markHtml(cur, 'cur' + (pk.placed ? ' pop' : '')) + '<span class="pk-end top">' + esc(S.ownName) + ' attack ↑</span></div></div></div>';
 }
 function openPick(id) { ui.pick = { kind: 'event', id: id }; }
 function startFill(fromFull) {
@@ -1603,14 +1606,16 @@ function fillNext() {
   if (pk.i + 1 < pk.ids.length) pk.i++; else fillEnd();
 }
 function fillEnd() { var f = ui.pick && ui.pick.fromFull; ui.pick = null; if (f) openReport(true); }
+function armPick() { clearTimeout(ui.pickT); ui.pickT = setTimeout(finishPick, 1800); }
+function finishPick() { clearTimeout(ui.pickT); ui.pickT = null; var pk = ui.pick; if (!pk) return; pk.placed = false; if (pk.kind === 'fill') fillNext(); else ui.pick = null; render(); }
 function placeLoc(ev, el) {
   var r = el.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
   var loc = [Math.round(Math.min(1, Math.max(0, x)) * 1000) / 1000, Math.round(Math.min(1, Math.max(0, y)) * 1000) / 1000], pk = ui.pick;
   if (!pk) return;
-  if (pk.kind === 'draft') { if (ui.edit) ui.edit.loc = loc; ui.pick = null; return; }
+  if (pk.kind === 'draft') { if (ui.edit) ui.edit.loc = loc; pk.placed = true; armPick(); return; }
   var id = pk.kind === 'fill' ? pk.ids[pk.i] : pk.id, e = S.events.filter(function (z) { return z.id === id; })[0];
   if (e) { e.loc = loc; save(); }
-  if (pk.kind === 'fill') fillNext(); else ui.pick = null;
+  pk.placed = true; armPick();
 }
 
 /* Editing events */
@@ -1742,6 +1747,7 @@ document.addEventListener('click', function (ev) {
   var el = ev.target.closest('[data-act]'); if (!el) return;
   if (el.classList.contains('scrim') && ev.target !== el) return;
   var a = el.dataset.act, v = el.dataset.v, sd = el.dataset.s;
+  if (ui.pickT && a !== 'place' && a !== 'pickOk' && a !== 'pickBg') { clearTimeout(ui.pickT); ui.pickT = null; if (ui.pick) ui.pick.placed = false; }
   if (a === 'tab') { ui.tab = v; ui.sheet = null; window.scrollTo(0, 0); }
   else if (a === 'clock') { if (S.running) { S.base = elapsed(); S.running = false; } else { S.startedAt = Date.now(); S.running = true; } save(); }
   else if (a === 'half1' || a === 'half2' || a === 'half3') { setHalf(a === 'half1' ? 1 : a === 'half2' ? 2 : 3); }
@@ -1817,6 +1823,7 @@ document.addEventListener('click', function (ev) {
     else if (pk) { var pid2 = pk.kind === 'fill' ? pk.ids[pk.i] : pk.id, pe = S.events.filter(function (z) { return z.id === pid2; })[0]; if (pe) { delete pe.loc; save(); } if (pk.kind === 'fill') fillNext(); else ui.pick = null; }
   }
   else if (a === 'place') { placeLoc(ev, el); }
+  else if (a === 'pickOk') { finishPick(); }
   else if (a === 'pickBg' || a === 'editBg') { return; }
   else if (a === 'closeReport') { closeReport(); return; }
   else if (a === 'printReport') { var oldTitle = document.title, restoreTitle = function () { document.title = oldTitle; window.removeEventListener('afterprint', restoreTitle); };
