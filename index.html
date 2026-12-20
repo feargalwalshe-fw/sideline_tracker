@@ -1062,7 +1062,7 @@ function gamesView() {
   var arch = '<div class="panel"><h2>Archive</h2><p class="muted" style="margin:0 0 8px">Keep your games in a file, so you can back them up, move them to another device, or load them again without codes. Use this in the offline file.</p>' +
     '<div class="row"><button class="btn primary" data-act="saveArchive">Save all games to a file</button><button class="btn" data-act="saveGameFile">Save this game to a file</button></div>' +
     '<div class="row" style="margin-top:8px"><label class="btn" for="archfile" style="cursor:pointer">Load games from a file</label><input type="file" id="archfile" accept=".json,.txt,application/json,text/plain" style="position:absolute;left:-9999px"><span class="muted" id="msg-arch">' + esc(ui.amsg || '') + '</span></div></div>';
-  return '<div class="view">' + cur + teamsPanel() + '<div><h2>Saved games</h2>' + list + '</div>' + arch + xfer + '</div>';
+  return '<div class="view">' + cur + teamsPanel() + '<details class="panel sq" data-k="savedgames"' + (ui.open.savedgames ? ' open' : '') + '><summary><h2>Saved games (' + arr.length + ')</h2></summary><div style="margin-top:8px">' + list + '</div></details>' + arch + xfer + '</div>';
 }
 function teamsPanel() {
   var ts = loadTeams(), named = function (t) { return (t.panel || t.sq || []).filter(isNamed); };
@@ -1074,7 +1074,7 @@ function teamsPanel() {
       (others.length ? '<select data-f="copyteam" data-v="' + esc(t.id) + '" aria-label="Copy players into ' + esc(t.name) + '"><option value="">Copy players in from…</option>' + others.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>'; }).join('') + '</select>' : '') +
       '<button class="btn" data-act="clearTeam" data-v="' + esc(t.id) + '">Clear players</button></div></div>';
   }).join('');
-  return '<div class="panel"><h2>My teams</h2><p class="muted" style="margin:0 0 8px;font-size:.85rem">Each saved team keeps its own squad and club panel. Check the right players are under the right team here.</p>' + link + rows + '</div>';
+  return '<details class="panel sq" data-k="myteams"' + (ui.open.myteams ? ' open' : '') + '><summary><h2>My teams (' + ts.length + ')</h2></summary><p class="muted" style="margin:8px 0">Each saved team keeps its own squad and club panel. Check the right players are under the right team here.</p>' + link + rows + '</details>';
 }
 function cleanName(t) { return String(t).replace(/[^A-Za-z0-9 ._-]/g, '').replace(/\s+/g, ' ').trim() || 'Game'; }
 function saveFile(name, text, mime) {
