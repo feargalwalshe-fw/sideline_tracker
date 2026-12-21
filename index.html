@@ -1311,7 +1311,7 @@ function koTiming(side) {
   return { n: vals.length, tot: tot, avg: vals.reduce(function (x, y) { return x + y; }, 0) / vals.length, med: q.length % 2 ? q[m] : (q[m - 1] + q[m]) / 2, min: q[0], max: q[q.length - 1] };
 }
 function reportData() {
-  var d = derive(), D = dashData(d), tt = { us: sideTotals(d, 'us'), opp: sideTotals(d, 'opp') }, T = targets(), final = S.half >= 2;
+  var d = derive(), D = dashData(d), tt = { us: sideTotals(d, 'us'), opp: sideTotals(d, 'opp') }, T = targets(), scope = ui.repScope || 'full', final = scope === 'full' ? S.half >= 2 : false;
   var h1max = 0, h2max = 0, h3max = 0, h2any = false, h3any = false;
   S.events.forEach(function (e) { if (e.half === 1 && e.t > h1max) h1max = e.t; if (e.half === 2) { h2any = true; if (e.t > h2max) h2max = e.t; } if (e.half === 3) { h3any = true; if (e.t > h3max) h3max = e.t; } });
   var h1 = Math.max(30, Math.ceil(h1max / 60000)), h2 = Math.max(30, Math.ceil(h2max / 60000)), h3 = h3any || S.half === 3 ? Math.max(10, Math.ceil(h3max / 60000)) : 0, total = h2any || final ? h1 + h2 + h3 : Math.max(30, h1);
@@ -1342,7 +1342,7 @@ function reportData() {
   });
   sc.sort(function (a, b) { return b.pts - a.pts || a.shots - b.shots; });
   var cards = S.events.filter(function (e) { return e.key === 'red' || e.key === 'yellow' || e.key === 'black'; }).map(function (e) { return { key: e.key, side: e.side, who: e.pid == null ? sideName(e.side) : pname(e.pid), min: Math.floor(gameMin(e, h1)) + 1 }; });
-  return { d: d, D: D, tt: tt, T: T, M: M, rows: rows, final: final, h1: h1, h2: h2, h3: h3, total: total, steps: steps, maxPts: maxPts, scorers: sc, noScore: none, cards: cards,
+  return { scope: scope, done: final || scope === 'h2', d: d, D: D, tt: tt, T: T, M: M, rows: rows, final: final, h1: h1, h2: h2, h3: h3, total: total, steps: steps, maxPts: maxPts, scorers: sc, noScore: none, cards: cards,
     kot: { us: ktype('us', OWN_KO.concat(OPP_KO)), opp: ktype('opp', OWN_KO.concat(OPP_KO)) }, kor: { us: ktype('us', KO_DIST), opp: ktype('opp', KO_DIST) },
     tm: { us: shotTiming('us'), opp: shotTiming('opp') }, ktm: { us: koTiming('us'), opp: koTiming('opp') }, koDed: koDeduct() };
 }
@@ -1366,12 +1366,18 @@ function reportColours() {
   return { u: u, o: o };
 }
 function reportPages() {
+  var sc = ui.repScope || 'full', keep = S.events;
+  if (sc === 'h1') S.events = keep.filter(function (e) { return e.half === 1; });
+  else if (sc === 'h2') S.events = keep.filter(function (e) { return e.half === 2; });
+  try { return reportPagesCore(); } finally { S.events = keep; }
+}
+function reportPagesCore() {
   var lp = locPages(), NP = lp ? 5 : 4;
   var r = reportData(), D = r.D, u = D.us, o = D.opp, d = r.d, tt = r.tt, T = r.T;
   var KC = reportColours(), CU = KC.u, CO = KC.o;
   var own = esc(S.ownName), opp = esc(S.oppName), us = total(d.score.us), op = total(d.score.opp), diff = Math.abs(us - op);
-  var stage = r.final ? (S.half === 3 ? 'After extra time' : 'Full time') : 'Half time';
-  var chip = us === op ? (r.final ? 'DRAW' : 'LEVEL') : r.final ? (us > op ? 'WON BY ' + diff : 'LOST BY ' + diff) : (us > op ? 'LEADING BY ' + diff : 'TRAILING BY ' + diff);
+  var stage = r.scope === 'h2' ? 'Second half' : r.final ? (S.half === 3 ? 'After extra time' : 'Full time') : 'Half time';
+  var chip = us === op ? (r.done ? 'DRAW' : 'LEVEL') : r.done ? (us > op ? 'WON BY ' + diff : 'LOST BY ' + diff) : (us > op ? 'LEADING BY ' + diff : 'TRAILING BY ' + diff);
   var chipC = us === op ? '#566176' : us > op ? '#17794a' : '#b3322f', chipB = us === op ? '#e6ebf2' : us > op ? '#dcf2e5' : '#f8e0df';
   var metN = r.rows.filter(function (x) { return x.met === true; }).length, tgtN = r.rows.filter(function (x) { return x.met !== null; }).length;
   var oppSrcPts = (o.src['Opp KO'].g * 3 + o.src['Opp KO'].p) + (o.src['Turnover'].g * 3 + o.src['Turnover'].p), oppTot = op;
@@ -1379,7 +1385,7 @@ function reportPages() {
   var facts = [];
   if (oppTot > 0 && oppSrcPts / oppTot >= 0.6) facts.push({ bad: true, t: oppSrcPts + ' of ' + possv(S.oppName) + ' ' + oppTot + ' points came straight off our lost kickouts and turnovers.' });
   if (us > 0 && usSrcPts / us >= 0.6) facts.push({ bad: false, t: usSrcPts + ' of our ' + us + ' points came off ' + possv(S.oppName) + ' kickouts and our turnovers won.' });
-  var summary = stage + ': ' + S.ownName + ' ' + fmtScore(d.score.us) + ', ' + S.oppName + ' ' + fmtScore(d.score.opp) + '. ' + (tgtN ? metN + ' of ' + tgtN + ' team targets met' + (r.final ? '' : ' so far') + '. ' : '') + (facts[0] ? facts[0].t : '');
+  var summary = stage + ': ' + S.ownName + ' ' + fmtScore(d.score.us) + ', ' + S.oppName + ' ' + fmtScore(d.score.opp) + '. ' + (tgtN ? metN + ' of ' + tgtN + ' team targets met' + (r.done ? '' : ' so far') + '. ' : '') + (facts[0] ? facts[0].t : '');
   var CARD = 'background:#fff;border-radius:14px;padding:18px 22px';
   var base = 'width:794px;height:1123px;box-sizing:border-box;padding:32px;display:flex;flex-direction:column;gap:12px;background:#eef2f7;color:#141b2b;font-family:Barlow,Inter,system-ui,sans-serif;font-size:13px;line-height:1.4;overflow:hidden';
   function foot(n) { return '<div style="margin-top:auto;display:flex;justify-content:space-between;font-size:11px;color:#566176"><span>' + own + ' v ' + opp + ' · ' + stage + ' report</span><span>Page ' + n + ' of ' + NP + '</span></div>'; }
@@ -1430,7 +1436,7 @@ function reportPages() {
   function scol(rows) { return '<div style="flex:1 1 0;min-width:0;display:flex;flex-direction:column"><div style="display:grid;grid-template-columns:1fr 240px 1fr;padding:0 16px 4px;font-size:14px;font-weight:800"><div style="text-align:right;color:' + CU + '">' + own + '</div><div></div><div style="color:' + CO + '">' + opp + '</div></div>' + rows.map(function (x, i) { return x[0] === '__hdr' ? '<div style="margin-top:8px;padding:6px 16px 2px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#566176;border-top:1px solid #cfd7e3">' + x[1] + '</div>' : srow(x[0], x[1], x[2], i); }).join('') + '</div>'; }
   var dashCard = '<div style="' + CARD + ';padding-top:12px;padding-bottom:12px;flex:1 1 auto;display:flex;flex-direction:column"><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px"><div style="font-size:16px;font-weight:700">Match stats</div></div><div style="display:flex;gap:18px;flex:1 1 auto">' + scol(sRows) + '</div></div>';
   var tgtH = '<div style="display:flex;gap:12px;align-items:stretch">' +
-    '<div style="flex:2.3 1 0;min-width:0;' + CARD + '"><div style="font-size:16px;font-weight:700">Team targets' + (tgtN ? ': ' + metN + ' of ' + tgtN + ' met' : '') + '</div><div style="font-size:12.5px;color:#2d3748;margin-bottom:6px">' + (r.final ? 'This match against the target.' : 'Half-time position. Points and turnovers targets are halved.') + '</div>' +
+    '<div style="flex:2.3 1 0;min-width:0;' + CARD + '"><div style="font-size:16px;font-weight:700">Team targets' + (tgtN ? ': ' + metN + ' of ' + tgtN + ' met' : '') + '</div><div style="font-size:12.5px;color:#2d3748;margin-bottom:6px">' + (r.final ? 'This match against the target.' : r.scope === 'h2' ? 'Second half only. Points and turnovers targets are halved.' : 'Half-time position. Points and turnovers targets are halved.') + '</div>' +
     '<table style="width:100%;border-collapse:collapse;font-size:13px;color:#0f1626"><thead><tr style="color:#1f2937;font-size:11px;text-transform:uppercase;letter-spacing:.05em"><th style="text-align:left;font-weight:700;padding:3px 0">Metric</th><th style="text-align:right;font-weight:700">Target</th><th style="text-align:right;font-weight:700;color:#1c4fd6">' + esc(sn(S.ownName)) + '</th><th style="text-align:right;font-weight:700">' + esc(sn(S.oppName)) + '</th></tr></thead><tbody>' + tgRows + '</tbody></table>' +
     '<div style="font-size:11.5px;color:#2d3748;margin-top:6px">✓ target met ✗ target missed. * Points per 10 team possessions.</div></div>' +
     '<div style="flex:1 1 0;min-width:0;' + CARD + ';display:flex;flex-direction:column;gap:10px"><div><div style="font-size:16px;font-weight:700">Scorers</div><div style="font-size:12px;color:#566176">Shots taken in brackets.</div></div>' + scRows + moreSc +
@@ -1559,7 +1565,8 @@ function openReport(stopClock) {
   var html;
   try { html = reportPages().map(function (p) { return '<div class="slot"><div class="pg">' + p + '</div></div>'; }).join(''); }
   catch (err) { html = '<div style="padding:20px;color:#b3322f">Could not build the report: ' + esc(err && err.message) + '</div>'; }
-  el.innerHTML = '<div class="rbar"><button class="btn" data-act="closeReport">Close</button><button class="btn primary" data-act="printReport">Save as PDF</button><span class="muted rhint" id="rhint">Tap Save as PDF, then choose Save as PDF as the printer.</span></div><div class="rwrap" id="rwrap">' + html + '</div>';
+  var hasH2 = S.events.some(function (e) { return e.half === 2; }), sc0 = ui.repScope || 'full';
+  el.innerHTML = '<div class="rbar"><button class="btn" data-act="closeReport">Close</button><button class="btn primary" data-act="printReport">Save as PDF</button><select data-f="repscope" aria-label="Report covers"><option value="full"' + (sc0 === 'full' ? ' selected' : '') + '>Full match</option><option value="h1"' + (sc0 === 'h1' ? ' selected' : '') + '>1st half only</option>' + (hasH2 ? '<option value="h2"' + (sc0 === 'h2' ? ' selected' : '') + '>2nd half only</option>' : '') + '</select><span class="muted rhint" id="rhint">Tap Save as PDF, then choose Save as PDF as the printer.</span></div><div class="rwrap" id="rwrap">' + html + '</div>';
   document.body.classList.add('repopen');
   fitReport();
 }
@@ -1815,7 +1822,7 @@ document.addEventListener('click', function (ev) {
   else if (a === 'savecsv') { var sfx = { events: 'Match log', summary: 'Player summary' }[v] || 'Export'; saveFile(csvFileName(sfx), '\ufeff' + (csvText[v] || ''), 'text/csv;charset=utf-8'); return; }
   else if (a === 'fulltime' || a === 'report') {
     if (a === 'fulltime' && S.loc === 'later' && locMissing().length) { if (S.running) { S.base = elapsed(); S.running = false; save(); } startFill(true); }
-    else openReport(a === 'fulltime');
+    else { ui.repScope = 'full'; openReport(a === 'fulltime'); }
     render(); return;
   }
   else if (a === 'edit') { startEdit(Number(v)); }
@@ -1840,7 +1847,7 @@ document.addEventListener('click', function (ev) {
   else if (a === 'closeReport') { closeReport(); return; }
   else if (a === 'printReport') { var oldTitle = document.title, restoreTitle = function () { document.title = oldTitle; window.removeEventListener('afterprint', restoreTitle); };
     /* The browser uses the page title as the default PDF file name: teams, date and competition. */
-    document.title = [S.ownName + ' v ' + S.oppName, S.date, S.desc].filter(Boolean).join(' - ').replace(/[\\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+    document.title = [S.ownName + ' v ' + S.oppName, S.date, S.desc, { h1: '1st half', h2: '2nd half' }[ui.repScope]].filter(Boolean).join(' - ').replace(/[\\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
     window.addEventListener('afterprint', restoreTitle); setTimeout(restoreTitle, 300000);
     try { window.print(); } catch (e) { restoreTitle(); } var rh = document.getElementById('rhint'); if (rh) rh.textContent = 'If no print screen opened, use the offline Stats App file to save the PDF.'; return; }
   else if (a === 'resetTargets') { S.targets = JSON.parse(JSON.stringify(DEFAULT_TARGETS)); save(); }
@@ -1858,6 +1865,7 @@ document.addEventListener('click', function (ev) {
 document.addEventListener('change', function (ev) {
   var el = ev.target, f = el.dataset && el.dataset.f; if (!f) return;
   var i = Number(el.dataset.i), sd = el.dataset.s;
+  if (f === 'repscope') { ui.repScope = el.value; openReport(false); return; }
   if (f === 'gameteam') { S.teamId = el.value; var gtm = loadTeams().filter(function (x) { return x.id === el.value; })[0]; showToast(gtm ? 'This game now saves its squad to ' + gtm.name + '.' : 'This game is now a one-off.'); save(); render(); return; }
   if (f === 'copyteam') {
     var cs = loadTeams(), dst = cs.filter(function (x) { return x.id === el.dataset.v; })[0], src = cs.filter(function (x) { return x.id === el.value; })[0];
