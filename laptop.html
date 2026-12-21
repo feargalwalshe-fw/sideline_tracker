@@ -2081,11 +2081,12 @@ function vEvText(e) {
   if (e.key === 'sub') return 'Sub: ' + pno(e.pid) + ' ' + pname(e.pid) + ' off, ' + pno(e.on) + ' ' + pname(e.on) + ' on';
   return (BYKEY[e.key] ? BYKEY[e.key].l : e.key);
 }
+function vPlayerLabel(q) { var pn = pname(q); return /^Player \d+$/.test(pn) || pn === '?' ? 'No ' + pno(q) : pn; }
 function vEvWho(e) { return e.key === 'sub' || e.pid != null ? (e.pid == null ? sideName(e.side) : pno(e.pid) + ' ' + pname(e.pid)) : sideName(e.side); }
 
 function vHelp(which) {
   var t = which === 'video' ? '<p>Play the video to the moment the ball is thrown in, pause, then press Set to current time. Each half is set on its own. Click an event to jump to it, and use Re-sync on an event if the tags drift. The video is played from this computer and never uploaded.</p><p>Keys: Space play/pause, \u2190 \u2192 5 s, Shift \u2190 \u2192 1 s, J L 10 s, comma and full stop change speed.</p>' :
-    '<p>A kickout and its range tag are one clip, and so are a turnover and its type. Only kickouts, turnovers and shots make clips. Use the filters to choose clips, then Split by to make one reel per tag, range, type, team or player.</p><p>Export records each clip as it plays, so it takes as long as the clips last. Keep the tab open and in front. Close other programs while it runs for the smoothest result.</p><p>Coach page: press Save coach page and choose the folder that holds the exported clips. The page is written into that folder, so keep it with the clips. Coaches double-click it to play them. Share the folder privately only.</p>';
+    '<p>A kickout and its range tag are one clip, and so are a turnover and its type. Only kickouts, turnovers and shots make clips. Use the filters to choose clips, then Split by to make one reel per tag, range, type, team or player.</p><p>Export records each clip as it plays, so it takes as long as the clips last. Keep the tab open and in front. Close other programs while it runs for the smoothest result.</p><p>Coach page: the export puts the clips in a _clips folder and writes Coach page.html beside it. If you export again later, press Save coach page and choose that same folder. Coaches double-click it to play them. Share the folder privately only.</p>';
   return '<details class="exp" style="margin-top:4px"><summary>Help</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
 }
 function videoView() {
@@ -2238,7 +2239,7 @@ function vClipList() {
     var mm = Math.floor(e.t / 60000), ss = Math.floor(e.t / 1000) % 60;
     var ex2 = ((S.clipTags && S.clipTags[e.id]) || []).filter(function (q) { return q !== e.pid; }), pls = (e.pid != null ? [e.pid] : []).concat(ex2);
     out.push({ id: e.id, e: e, extra: ex2, players: pls, cat: cat, key: e.key, side: e.side, half: e.half, pid: e.pid, text: txt, who: vEvWho(e), rng: rng, tt: tt, b0: b0, b1: b1, t0: t0, t1: t1, ex: !!ed.x,
-      clock: mm + 'm' + pad2(ss), name: BYKEY[e.key].l + (e.pid != null ? ' - ' + pno(e.pid) : '') + ' - ' + halfLbl(e.half) + ' ' + mm + 'm' + pad2(ss) });
+      clock: mm + 'm' + pad2(ss), name: BYKEY[e.key].l + (e.pid != null ? ' - ' + vPlayerLabel(e.pid) : '') + ' - ' + halfLbl(e.half) + ' ' + mm + 'm' + pad2(ss), whoName: e.pid != null ? vPlayerLabel(e.pid) : sideName(e.side), team: sideName(e.side), type: cat === 'ko' ? 'Kickouts' : cat === 'to' ? 'Turnovers' : 'Shots and scores' });
   });
   out.sort(function (p, q) { return p.t0 - q.t0; });
   return out;
@@ -2337,7 +2338,7 @@ function vGroupOf(c, g) {
   if (g === 'rng') return c.cat === 'ko' ? (c.rng ? cap1(c.rng) + ' range' : 'No range tagged') : 'Not kickouts';
   if (g === 'tt') return c.cat === 'to' ? (c.tt ? BYKEY[c.tt].l : 'No type tagged') : 'Not turnovers';
   if (g === 'side') return sideName(c.side);
-  if (g === 'player') return c.pid != null ? pno(c.pid) + ' ' + pname(c.pid) : 'No player';
+  if (g === 'player') return c.pid != null ? vPlayerLabel(c.pid) : 'No player';
   return '';
 }
 function vBaseTitle() {
@@ -2347,13 +2348,13 @@ function vBaseTitle() {
   if (f.rng) p.push(f.rng === '_' ? 'No range' : cap1(f.rng) + ' range');
   if (f.tt) p.push(f.tt === '_' ? 'No type' : BYKEY[f.tt].l);
   if (f.half) p.push(halfLbl(f.half));
-  if (f.pid !== '' && f.pid != null) p.push(pno(Number(f.pid)) + ' ' + pname(Number(f.pid)));
+  if (f.pid !== '' && f.pid != null) p.push(vPlayerLabel(Number(f.pid)));
   return vSafe(p.join(' - '));
 }
 function vExPlan() {
   var o = vExOpts(), list = vClipsFiltered(vClipList()).filter(function (c) { return !c.ex; }), groups = {}, order = [], used = {};
   list.forEach(function (c) {
-    var gnames = o.group === 'player' ? (c.players.length ? c.players.map(function (q) { return pno(q) + ' ' + pname(q); }) : ['No player']) : [vGroupOf(c, o.group)];
+    var gnames = o.group === 'player' ? (c.players.length ? c.players.map(function (q) { return vPlayerLabel(q); }) : ['No player']) : [vGroupOf(c, o.group)];
     gnames.forEach(function (graw) {
       var gname = graw ? vSafe(graw) : '', g = groups[gname];
       if (!g) { g = groups[gname] = { name: gname, clips: [] }; order.push(g); }
@@ -2432,16 +2433,20 @@ function vPsText() {
   L.push('Remove-Item -Recurse -Force -LiteralPath "$out\\_tmp" -ErrorAction SilentlyContinue', 'Write-Host ""', 'Write-Host "Done. Clips are in the folder: $out"', '}');
   return L.join('\r\n') + '\r\n';
 }
-var COACH_TPL = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\">\n<title>Match clips<\/title>\n<style>\n*{box-sizing:border-box}body{margin:0;font:15px/1.35 system-ui,Segoe UI,Roboto,sans-serif;background:#0e1424;color:#e8edf7}\nheader{padding:12px 16px;background:#0b1020;display:flex;gap:12px;align-items:center;flex-wrap:wrap}header h1{margin:0;font-size:1.1rem;flex:1}\nselect,button{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid #2c3850;background:#18213a;color:#e8edf7}button{cursor:pointer}\nmain{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:0;height:calc(100vh - 56px)}\n.stage{padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}video{width:100%;max-height:calc(100vh - 170px);background:#000;border-radius:8px}\n.now b{display:block;font-size:1.05rem}.now span{color:#93a0b8}.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}\naside{overflow:auto;border-left:1px solid #2c3850;background:#121a2e}details{border-bottom:1px solid #2c3850}summary{padding:10px 12px;cursor:pointer;font-weight:600}\n.c{display:block;width:100%;text-align:left;border:0;border-radius:0;border-top:1px solid #1f2a40;background:none;padding:8px 12px 8px 20px}.c:hover{background:#18213a}.c.on{background:#1c4fd6}.c small{display:block;color:#93a0b8}.c.on small{color:#dbe6ff}\n@media(max-width:800px){main{grid-template-columns:1fr;height:auto}aside{max-height:50vh;border-left:0}}\n<\/style><\/head><body>\n<header><h1 id=\"ttl\"><\/h1><label>Player <select id=\"pl\"><\/select><\/label><label>Speed <select id=\"sp\"><option>0.5<\/option><option>0.75<\/option><option selected>1<\/option><option>1.25<\/option><option>1.5<\/option><option>2<\/option><\/select><\/label><\/header>\n<main><div class=\"stage\"><video id=\"v\" controls playsinline><\/video><div class=\"now\"><b id=\"nb\">Pick a clip<\/b><span id=\"ns\"><\/span><\/div><div class=\"bar\"><button id=\"pv\">Previous<\/button><button id=\"nx\">Next<\/button><label><input type=\"checkbox\" id=\"ap\" checked> Play next automatically<\/label><span id=\"ct\"><\/span><\/div><\/div><aside id=\"side\"><\/aside><\/main>\n<script>\nvar D=/*DATA*/null,list=[],cur=-1,v=document.getElementById('v');\ndocument.getElementById('ttl').textContent=D.title;\nvar ps={};D.groups.forEach(function(g){g.clips.forEach(function(c){(c.players||[]).forEach(function(p){ps[p]=1;});});});\nvar pl=document.getElementById('pl');pl.innerHTML='<option value=\"\">Everyone<\/option>'+Object.keys(ps).sort().map(function(p){return '<option>'+p.replace(/&/g,'&amp;').replace(/<\/g,'&lt;')+'<\/option>';}).join('');\nfunction esc(s){return String(s).replace(/&/g,'&amp;').replace(/<\/g,'&lt;');}\nfunction build(){\n  var f=pl.value,side=document.getElementById('side'),h='';list=[];\n  D.groups.forEach(function(g){\n    var cl=g.clips.filter(function(c){return !f||(c.players||[]).indexOf(f)>=0;});\n    if(!cl.length&&!(g.reel&&!f))return;\n    h+='<details open><summary>'+esc(g.name||'Clips')+' ('+cl.length+')<\/summary>';\n    if(g.reel&&!f){list.push({file:g.reel,label:'All together: '+(g.name||'Clips'),sub:cl.length+' clips joined'});h+='<button class=\"c\" data-i=\"'+(list.length-1)+'\"><b>Play all together<\/b><small>One joined video<\/small><\/button>';}\n    cl.forEach(function(c){list.push({file:c.file,alt:c.alt||[],label:c.label,sub:c.sub});h+='<button class=\"c\" data-i=\"'+(list.length-1)+'\"><b>'+esc(c.label)+'<\/b><small>'+esc(c.sub)+'<\/small><\/button>';});\n    h+='<\/details>';\n  });\n  side.innerHTML=h||'<p style=\"padding:12px\">No clips.<\/p>';cur=-1;document.getElementById('ct').textContent=list.length+' clips';\n}\nfunction play(i){\n  if(i<0||i>=list.length)return;cur=i;var c=list[i];c.tryN=0;v.src=encodeURI(c.file);v.playbackRate=+document.getElementById('sp').value;v.play().catch(function(){});\n  document.getElementById('nb').textContent=c.label;document.getElementById('ns').textContent=c.sub;\n  [].forEach.call(document.querySelectorAll('.c'),function(b){b.classList.toggle('on',+b.dataset.i===i);});\n  var on=document.querySelector('.c.on');if(on)on.scrollIntoView({block:'nearest'});document.getElementById('ct').textContent='Clip '+(i+1)+' of '+list.length;\n}\ndocument.getElementById('side').addEventListener('click',function(e){var b=e.target.closest('.c');if(b)play(+b.dataset.i);});\ndocument.getElementById('nx').onclick=function(){play(cur+1);};document.getElementById('pv').onclick=function(){play(cur-1);};\nv.addEventListener('error',function(){var c=list[cur];if(c&&c.alt&&c.tryN<c.alt.length){v.src=encodeURI(c.alt[c.tryN++]);v.play().catch(function(){});}else if(c){document.getElementById('ns').textContent='Cannot find this video. Keep this page in the same folder as the clips.';}});\nv.addEventListener('ended',function(){if(document.getElementById('ap').checked)play(cur+1);});\ndocument.getElementById('sp').onchange=function(){v.playbackRate=+this.value;};pl.onchange=build;\ndocument.addEventListener('keydown',function(e){if(e.target.tagName==='SELECT')return;if(e.key==='ArrowRight')play(cur+1);else if(e.key==='ArrowLeft')play(cur-1);});\nbuild();\n<\/script><\/body><\/html>\n";
+var COACH_TPL = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\">\n<title>Match clips<\/title>\n<style>\n*{box-sizing:border-box}body{margin:0;font:15px/1.35 system-ui,Segoe UI,Roboto,sans-serif;background:#0e1424;color:#e8edf7}\nheader{padding:12px 16px;background:#0b1020;display:flex;gap:12px;align-items:center;flex-wrap:wrap}header h1{margin:0;font-size:1.1rem;flex:1}\nselect,button{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid #2c3850;background:#18213a;color:#e8edf7}button{cursor:pointer}\nmain{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:0;height:calc(100vh - 56px)}\n.stage{padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}video{width:100%;max-height:calc(100vh - 170px);background:#000;border-radius:8px}\n.now b{display:block;font-size:1.05rem}.now span{color:#93a0b8}.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}\naside{overflow:auto;border-left:1px solid #2c3850;background:#121a2e}details{border-bottom:1px solid #2c3850}summary{padding:10px 12px;cursor:pointer;font-weight:600}\n.c{display:block;width:100%;text-align:left;border:0;border-radius:0;border-top:1px solid #1f2a40;background:none;padding:8px 12px 8px 20px}.c:hover{background:#18213a}.c.on{background:#1c4fd6}.c small{display:block;color:#93a0b8}.c.on small{color:#dbe6ff}\n@media(max-width:800px){main{grid-template-columns:1fr;height:auto}aside{max-height:50vh;border-left:0}}\n<\/style><\/head><body>\n<header><h1 id=\"ttl\"><\/h1><label>Team <select id=\"tm\"><\/select><\/label><label>Clip type <select id=\"ty\"><\/select><\/label><label>Player <select id=\"pl\"><\/select><\/label><label>Speed <select id=\"sp\"><option>0.5<\/option><option>0.75<\/option><option selected>1<\/option><option>1.25<\/option><option>1.5<\/option><option>2<\/option><\/select><\/label><\/header>\n<main><div class=\"stage\"><video id=\"v\" controls playsinline><\/video><div class=\"now\"><b id=\"nb\">Pick a clip<\/b><span id=\"ns\"><\/span><\/div><div class=\"bar\"><button id=\"pv\">Previous<\/button><button id=\"nx\">Next<\/button><label><input type=\"checkbox\" id=\"ap\" checked> Play next automatically<\/label><span id=\"ct\"><\/span><\/div><\/div><aside id=\"side\"><\/aside><\/main>\n<script>\nvar D=/*DATA*/null,list=[],cur=-1,v=document.getElementById('v');\ndocument.getElementById('ttl').textContent=D.title;\nvar ps={},tms={},tys={};D.groups.forEach(function(g){g.clips.forEach(function(c){(c.players||[]).forEach(function(p){ps[p]=1;});if(c.team)tms[c.team]=1;if(c.type)tys[c.type]=1;});});\nfunction fill(id,all,o){document.getElementById(id).innerHTML='<option value=\"\">'+all+'<\/option>'+Object.keys(o).sort().map(function(p){return '<option>'+p.replace(/&/g,'&amp;').replace(/<\/g,'&lt;')+'<\/option>';}).join('');}\nvar pl=document.getElementById('pl'),tm=document.getElementById('tm'),ty=document.getElementById('ty');fill('pl','Everyone',ps);fill('tm','Both teams',tms);fill('ty','All clips',tys);\nfunction esc(s){return String(s).replace(/&/g,'&amp;').replace(/<\/g,'&lt;');}\nfunction build(){\n  var f=pl.value,ft=tm.value,fy=ty.value,any=!!(f||ft||fy),side=document.getElementById('side'),h='';list=[];\n  D.groups.forEach(function(g){\n    var cl=g.clips.filter(function(c){return (!f||(c.players||[]).indexOf(f)>=0)&&(!ft||c.team===ft)&&(!fy||c.type===fy);});\n    if(!cl.length&&!(g.reel&&!any))return;\n    h+='<details open><summary>'+esc(g.name||'Clips')+' ('+cl.length+')<\/summary>';\n    if(g.reel&&!any){list.push({file:g.reel,label:'All together: '+(g.name||'Clips'),sub:cl.length+' clips joined'});h+='<button class=\"c\" data-i=\"'+(list.length-1)+'\"><b>Play all together<\/b><small>One joined video<\/small><\/button>';}\n    cl.forEach(function(c){list.push({file:c.file,alt:c.alt||[],label:c.label,sub:c.sub});h+='<button class=\"c\" data-i=\"'+(list.length-1)+'\"><b>'+esc(c.label)+'<\/b><small>'+esc(c.sub)+'<\/small><\/button>';});\n    h+='<\/details>';\n  });\n  side.innerHTML=h||'<p style=\"padding:12px\">No clips.<\/p>';cur=-1;document.getElementById('ct').textContent=list.length+' clips';\n}\nfunction play(i){\n  if(i<0||i>=list.length)return;cur=i;var c=list[i];c.tryN=0;v.src=encodeURI(c.file);v.playbackRate=+document.getElementById('sp').value;v.play().catch(function(){});\n  document.getElementById('nb').textContent=c.label;document.getElementById('ns').textContent=c.sub;\n  [].forEach.call(document.querySelectorAll('.c'),function(b){b.classList.toggle('on',+b.dataset.i===i);});\n  var on=document.querySelector('.c.on');if(on)on.scrollIntoView({block:'nearest'});document.getElementById('ct').textContent='Clip '+(i+1)+' of '+list.length;\n}\ndocument.getElementById('side').addEventListener('click',function(e){var b=e.target.closest('.c');if(b)play(+b.dataset.i);});\ndocument.getElementById('nx').onclick=function(){play(cur+1);};document.getElementById('pv').onclick=function(){play(cur-1);};\nv.addEventListener('error',function(){var c=list[cur];if(c&&c.alt&&c.tryN<c.alt.length){v.src=encodeURI(c.alt[c.tryN++]);v.play().catch(function(){});}else if(c){document.getElementById('ns').textContent='Cannot find this video. Keep this page in the same folder as the clips.';}});\nv.addEventListener('ended',function(){if(document.getElementById('ap').checked)play(cur+1);});\ndocument.getElementById('sp').onchange=function(){v.playbackRate=+this.value;};pl.onchange=tm.onchange=ty.onchange=build;\ndocument.addEventListener('keydown',function(e){if(e.target.tagName==='SELECT')return;if(e.key==='ArrowRight')play(cur+1);else if(e.key==='ArrowLeft')play(cur-1);});\nbuild();\n<\/script><\/body><\/html>\n";
 
+
+function vClipInfo(x) {
+  var c = x.c; return { label: c.text, sub: c.whoName + ' \u00b7 ' + halfLbl(c.half) + ' ' + c.clock, team: c.team, type: c.type, players: c.players.map(function (q) { return vPlayerLabel(q); }) };
+}
 function vCoachHtml(ext) {
   var o = vExOpts(), pl = vExPlan(), data = { title: S.ownName + ' v ' + S.oppName + ' ' + S.date, groups: [] };
   pl.groups.forEach(function (g) {
     var gi = { name: g.name || vBaseTitle(), reel: o.mode !== 'files' ? vSafe(pl.base + (g.name ? ' - ' + g.name : '')) + ext : '', clips: [] };
     if (o.mode !== 'reel') g.clips.forEach(function (x) {
-      gi.clips.push({ file: (g.name ? g.name + '/' : '') + x.file + ext, alt: [(g.name ? g.name + ' - ' : '') + x.file + ext, x.file + ext, (g.name ? g.name + '/' : '') + x.file + '.webm', (g.name ? g.name + ' - ' : '') + x.file + '.webm', x.file + '.webm'], label: x.c.text, sub: x.c.who + ' \u00b7 ' + halfLbl(x.c.half) + ' ' + x.c.clock, players: x.c.players.map(function (q) { return pno(q) + ' ' + pname(q); }) });
+      var inf = vClipInfo(x); inf.file = (g.name ? g.name + '/' : '') + x.file + ext; inf.alt = [(g.name ? g.name + ' - ' : '') + x.file + ext, x.file + ext, (g.name ? g.name + '/' : '') + x.file + '.webm', (g.name ? g.name + ' - ' : '') + x.file + '.webm', x.file + '.webm']; gi.clips.push(inf);
     });
-    else g.clips.forEach(function (x) { gi.clips.push({ file: '', label: x.c.text, sub: x.c.who, players: x.c.players.map(function (q) { return pno(q) + ' ' + pname(q); }) }); });
+    else g.clips.forEach(function (x) { var inf = vClipInfo(x); inf.file = ''; gi.clips.push(inf); });
     if (o.mode === 'reel') gi.clips = [];
     data.groups.push(gi);
   });
@@ -2449,17 +2454,28 @@ function vCoachHtml(ext) {
 }
 
 async function vCoachScan(dir) {
-  var pl = vExPlan(), idx = {}, order = 0, groups = [], roots = [], vidRe = /\.(mp4|webm|m4v|mov)$/i;
-  pl.groups.forEach(function (g) { g.clips.forEach(function (x) { if (!idx[x.file.toLowerCase()]) idx[x.file.toLowerCase()] = { x: x, o: order++ }; }); });
-  for await (var ent of dir.entries()) {
+  var pl = vExPlan(), idx = {}, byClock = {}, order = 0, vidRe = /\.(mp4|webm|m4v|mov)$/i;
+  pl.groups.forEach(function (g) { g.clips.forEach(function (x) {
+    if (!idx[x.file.toLowerCase()]) idx[x.file.toLowerCase()] = { x: x, o: order++ };
+    var ck = (halfLbl(x.c.half) + ' ' + x.c.clock).toLowerCase(); (byClock[ck] = byClock[ck] || []).push(idx[x.file.toLowerCase()]);
+  }); });
+  function find(base) {
+    var hit = idx[base.toLowerCase()]; if (hit) return hit;
+    var m = /(\S+ \d+m\d\d)$/.exec(base), c = m && byClock[m[1].toLowerCase()];
+    var nb = base.replace(/[^a-z0-9]/gi, '').toLowerCase();
+    return c ? (c.filter(function (q) { return nb.indexOf(BYKEY[q.x.c.key].l.replace(/[^a-z0-9]/gi, '').toLowerCase()) === 0; })[0] || null) : null;
+  }
+  var groups = [], roots = [], rootDir = dir, prefix = '';
+  for await (var e0 of dir.entries()) { if (e0[1].kind === 'directory' && e0[0] === '_clips') { rootDir = e0[1]; prefix = '_clips/'; } }
+  for await (var ent of rootDir.entries()) {
     var nm = ent[0], h = ent[1];
     if (h.kind === 'directory') {
       if (nm === '_tmp') continue;
       var g = { name: nm, reel: '', clips: [] };
       for await (var e2 of h.entries()) {
         if (e2[1].kind !== 'file' || !vidRe.test(e2[0])) continue;
-        var base = e2[0].replace(/\.[^.]+$/, ''), hit = idx[base.toLowerCase()], x = hit && hit.x;
-        g.clips.push({ o: hit ? hit.o : 9999, file: nm + '/' + e2[0], label: x ? x.c.text : base, sub: x ? x.c.who + ' \u00b7 ' + halfLbl(x.c.half) + ' ' + x.c.clock : '', players: x ? x.c.players.map(function (q) { return pno(q) + ' ' + pname(q); }) : [] });
+        var base = e2[0].replace(/\.[^.]+$/, ''), hit = find(base), x = hit && hit.x, inf = x ? vClipInfo(x) : { label: base, sub: '', team: '', type: '', players: [] };
+        inf.o = hit ? hit.o : 9999; inf.file = prefix + nm + '/' + e2[0]; g.clips.push(inf);
       }
       g.clips.sort(function (a, b) { return a.o - b.o || (a.file < b.file ? -1 : 1); });
       if (g.clips.length) groups.push(g);
@@ -2467,10 +2483,10 @@ async function vCoachScan(dir) {
   }
   var left = [];
   roots.forEach(function (f) {
-    var base = f.replace(/\.[^.]+$/, '').toLowerCase(), g = groups.filter(function (q) { return vSafe(pl.base + ' - ' + q.name).toLowerCase() === base; })[0];
-    if (g) g.reel = f; else left.push(f);
+    var base = f.replace(/\.[^.]+$/, ''), hit = find(base), lc = base.toLowerCase(), g = groups.filter(function (q) { return vSafe(pl.base + ' - ' + q.name).toLowerCase() === lc; })[0];
+    if (g) g.reel = prefix + f; else { var inf = hit ? vClipInfo(hit.x) : { label: base, sub: '', team: '', type: '', players: [] }; inf.o = hit ? hit.o : 9999; inf.file = prefix + f; left.push(inf); }
   });
-  if (left.length) groups.push({ name: groups.length ? 'Joined reels' : 'Clips', reel: '', clips: left.map(function (f) { return { file: f, label: f.replace(/\.[^.]+$/, ''), sub: '', players: [] }; }) });
+  if (left.length) { left.sort(function (a, b) { return a.o - b.o; }); groups.push({ name: groups.length ? 'Joined reels' : 'Clips', reel: '', clips: left }); }
   groups.sort(function (a, b) { return a.name < b.name ? -1 : 1; });
   return { title: S.ownName + ' v ' + S.oppName + ' ' + S.date, groups: groups };
 }
@@ -2563,6 +2579,7 @@ async function vBrowserExport() {
   var ext = mime.indexOf('mp4') === 0 ? '.mp4' : '.webm', dir = null, game = vSafe('Clips ' + S.ownName + ' v ' + S.oppName + ' ' + S.date);
   VX.cancel = false; vStopClip(); VID.el.playbackRate = 1;
   try { if (window.showDirectoryPicker) { dir = await window.showDirectoryPicker({ mode: 'readwrite' }); dir = await dir.getDirectoryHandle(game, { create: true }); } } catch (e) { if (e && e.name === 'AbortError') return; dir = null; }
+  var pageDir = dir; if (dir) { try { dir = await dir.getDirectoryHandle('_clips', { create: true }); } catch (e3) { dir = pageDir; } }
   VX.run = true; var n = 0, total = pl.count * (o.mode === 'both' ? 2 : 1), err = '';
   try {
     for (var gi = 0; gi < pl.groups.length && !VX.cancel; gi++) {
@@ -2578,9 +2595,9 @@ async function vBrowserExport() {
       }
     }
   } catch (e) { err = String(e && e.message || e); }
-  if (dir && !err && !VX.cancel) { try { var cd = await vCoachScan(dir); await vSaveBlob(dir, '', 'Coach page.html', new Blob([vCoachFromData(cd)], { type: 'text/html' })); } catch (e2) {} }
+  if (dir && !err && !VX.cancel) { try { var cd = await vCoachScan(pageDir); await vSaveBlob(pageDir, '', 'Coach page.html', new Blob([vCoachFromData(cd)], { type: 'text/html' })); } catch (e2) {} }
   VID.el.pause(); VX.run = false;
-  VX.msg = err ? 'Stopped: ' + err : VX.cancel ? 'Cancelled. Clips already finished are saved.' : 'Done. ' + (dir ? 'The files are in the folder "' + game + '" you chose.' : 'The files are in your Downloads folder.');
+  VX.msg = err ? 'Stopped: ' + err : VX.cancel ? 'Cancelled. Clips already finished are saved.' : 'Done. ' + (dir ? 'Open the folder "' + game + '" you chose and double-click Coach page.html.' : 'The files are in your Downloads folder.');
   render();
 }
 function bexpPanel() {
