@@ -2265,6 +2265,7 @@ function clipsView() {
   if (f.cat === 'to') { var tc = { _: 0 }; TT_KEYS.forEach(function (k) { tc[k] = 0; }); catAll.forEach(function (c) { tc[c.tt || '_']++; }); h += '<select data-cf="tt">' + opt('', 'Every turnover type', f.tt) + TT_KEYS.map(function (k) { return opt(k, BYKEY[k].l + ' (' + tc[k] + ')', f.tt); }).join('') + opt('_', 'No type tagged (' + tc._ + ')', f.tt) + '</select>'; }
   h += '</div><div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center"><b>' + inc.length + ' clip' + (inc.length === 1 ? '' : 's') + ' \u00b7 ' + vfmt(tot) + '</b><span style="flex:1"></span>' +
     '<button class="btn pri" data-vact="playall"' + (inc.length && VID.url ? '' : ' disabled') + '>Play all</button><button class="btn" data-vact="stopall">Stop</button></div></div>';
+  h += exportPanel();
   /* clips */
   if (!list.length) return h + '<div class="panel"><div class="empty">No clips match. Change the filters above.</div></div></div>';
   h += '<div class="panel"><ul class="log vlog clips">' + list.map(function (c) {
@@ -2307,6 +2308,108 @@ document.addEventListener('change', function (ev) {
   else { var f = ui.cf = ui.cf || {}, k = el.dataset.cf; f[k] = k === 'half' ? Number(el.value) : el.value; if (k === 'cat') { f.key = ''; f.rng = ''; f.tt = ''; f.pid = ''; } if (k === 'side') f.pid = ''; render(); }
 });
 /* ===== end Clips ===== */
+/* ===== Export (laptop only) ===== */
+function vExOpts() { if (!vprefs.ex) vprefs.ex = { mode: 'both', group: 'none', q: 'exact', cap: false }; return vprefs.ex; }
+function vSafe(t) { return cleanName(String(t).replace(/[\u00b7:]/g, '-')); }
+function vCapText(t) { return String(t).replace(/[^A-Za-z0-9 .#\/-]/g, '').replace(/\s+/g, ' ').trim(); }
+function vGroupOf(c, g) {
+  if (g === 'key') return BYKEY[c.key].l;
+  if (g === 'rng') return c.cat === 'ko' ? (c.rng ? cap1(c.rng) + ' range' : 'No range tagged') : 'Not kickouts';
+  if (g === 'tt') return c.cat === 'to' ? (c.tt ? BYKEY[c.tt].l : 'No type tagged') : 'Not turnovers';
+  if (g === 'side') return sideName(c.side);
+  if (g === 'player') return c.pid != null ? pno(c.pid) + ' ' + pname(c.pid) : 'No player';
+  return '';
+}
+function vBaseTitle() {
+  var f = ui.cf || {}, p = [];
+  if (f.side) p.push(sn(sideName(f.side)));
+  if (f.key) p.push(BYKEY[f.key].l); else if (f.cat) p.push(CATS.filter(function (c) { return c[0] === f.cat; })[0][1]); else p.push('Clips');
+  if (f.rng) p.push(f.rng === '_' ? 'No range' : cap1(f.rng) + ' range');
+  if (f.tt) p.push(f.tt === '_' ? 'No type' : BYKEY[f.tt].l);
+  if (f.half) p.push(halfLbl(f.half));
+  if (f.pid !== '' && f.pid != null) p.push(pno(Number(f.pid)) + ' ' + pname(Number(f.pid)));
+  return vSafe(p.join(' - '));
+}
+function vExPlan() {
+  var o = vExOpts(), list = vClipsFiltered(vClipList()).filter(function (c) { return !c.ex; }), groups = {}, order = [], used = {};
+  list.forEach(function (c) {
+    var graw = vGroupOf(c, o.group), gname = graw ? vSafe(graw) : '', g = groups[gname];
+    if (!g) { g = groups[gname] = { name: gname, clips: [] }; order.push(g); }
+    var nm = vSafe(c.name), key = (gname + '/' + nm).toLowerCase(); if (used[key]) { used[key]++; nm += ' - ' + used[key]; } else used[key] = 1;
+    g.clips.push({ c: c, file: nm });
+  });
+  order.sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+  return { groups: order, count: list.length, base: vBaseTitle() };
+}
+function vNum(x) { return (Math.round(x * 100) / 100).toFixed(2); }
+function vScript() {
+  var o = vExOpts(), pl = vExPlan(), vname = VID.name || (VID.saved && VID.saved.name) || 'MATCH VIDEO.mp4', L = [], n = 0, total = pl.count, exact = o.q === 'exact' || o.cap;
+  var game = vSafe('Clips ' + S.ownName + ' v ' + S.oppName + ' ' + S.date), doFiles = o.mode !== 'reel', doReel = o.mode !== 'files';
+  var enc = exact ? '-c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 160k -movflags +faststart' : '-c copy -avoid_negative_ts make_zero';
+  function pct(t) { return String(t).replace(/%/g, '%%'); }
+  L.push('@echo off', 'setlocal', 'cd /d "%~dp0"', 'REM Clips for ' + pct(S.ownName + ' v ' + S.oppName + ' ' + S.date) + '. Put this file in the same folder as the match video and double-click it.',
+    'set "VID=%~dp0' + pct(vname) + '"', 'set "OUT=%~dp0' + game + '"',
+    'where ffmpeg >nul 2>nul || (echo ffmpeg was not found. Install it first, then run this again. & pause & exit /b 1)',
+    'if not exist "%VID%" (echo Cannot find the video: %VID% & pause & exit /b 1)', 'if not exist "%OUT%" mkdir "%OUT%"', 'if not exist "%OUT%\\_tmp" mkdir "%OUT%\\_tmp"', '');
+  function cut(c, dest) {
+    var vf = '';
+    if (o.cap) { var cap = vCapText(c.text + ' - ' + c.who + ' - ' + halfLbl(c.half) + ' ' + c.clock); vf = ' -vf "drawtext=fontfile=\'C\\:/Windows/Fonts/arial.ttf\':text=\'' + cap + '\':fontcolor=white:fontsize=34:box=1:boxcolor=black@0.55:boxborderw=12:x=40:y=h-th-40"'; }
+    return 'ffmpeg -hide_banner -loglevel error -y -ss ' + vNum(c.t0) + ' -i "%VID%" -t ' + vNum(c.t1 - c.t0) + vf + ' ' + enc + ' "' + dest + '"';
+  }
+  pl.groups.forEach(function (g, gi) {
+    var dir = g.name ? '\\' + g.name : '', lst = '%OUT%\\_tmp\\list' + (gi + 1) + '.txt', segs = [];
+    if (doFiles && g.name) L.push('if not exist "%OUT%' + dir + '" mkdir "%OUT%' + dir + '"');
+    g.clips.forEach(function (x, i) {
+      n++; L.push('echo [' + n + '/' + total + '] ' + pct(x.file));
+      var dest = doFiles ? '%OUT%' + dir + '\\' + x.file + '.mp4' : '%OUT%\\_tmp\\' + pad2(gi + 1) + '_' + String(i + 1).padStart(3, '0') + '.mp4';
+      L.push(cut(x.c, dest)); segs.push(dest);
+    });
+    if (doReel && segs.length) {
+      var rname = vSafe(pl.base + (g.name ? ' - ' + g.name : ''));
+      L.push('echo Joining ' + segs.length + ' clips: ' + rname, 'if exist "' + lst + '" del "' + lst + '"');
+      segs.forEach(function (s) { L.push('>>"' + lst + '" echo file \'' + s.replace('%OUT%', '..') + '\''); });
+      L.push('ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i "' + lst + '" -c copy "%OUT%\\' + rname + '.mp4"');
+    }
+    L.push('');
+  });
+  L.push('rmdir /s /q "%OUT%\\_tmp" 2>nul', 'echo.', 'echo Done. Clips are in: %OUT%', 'pause');
+  return L.join('\r\n') + '\r\n';
+}
+function vClipsCsv() {
+  var rows = [csvRow(['name', 'start_s', 'end_s', 'start', 'end', 'team', 'half', 'game_clock', 'player', 'tag', 'range', 'turnover_type', 'included'])];
+  vClipsFiltered(vClipList()).forEach(function (c) { rows.push(csvRow([c.name, vNum(c.t0), vNum(c.t1), vfmt(c.t0), vfmt(c.t1), sideName(c.side), halfLbl(c.half), c.clock, c.who, c.text, c.rng, c.tt ? BYKEY[c.tt].l : '', c.ex ? 'no' : 'yes'])); });
+  return rows.join('\r\n');
+}
+function vDownload(name, text, type) {
+  try {
+    var a = document.createElement('a'), u = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.href = u; a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 1500);
+    showToast('Saved ' + name + '. Check your Downloads folder.');
+  } catch (e) { showToast('Could not save the file here.'); }
+}
+function exportPanel() {
+  var o = vExOpts(), pl = vExPlan();
+  function op(v, l, cur) { return '<option value="' + v + '"' + (cur === v ? ' selected' : '') + '>' + esc(l) + '</option>'; }
+  var files = o.mode === 'reel' ? 0 : pl.count, reels = o.mode === 'files' ? 0 : pl.groups.length;
+  return '<div class="panel"><h3 style="margin:0 0 6px">Export</h3><p class="muted" style="margin:0 0 8px">Exports the clips in the list above that are ticked. Use the filters to choose them, for example Kickouts, or Turnovers, then pick how to split them.</p>' +
+    '<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><label>Make <select data-xf="mode">' + op('both', 'Single clips and joined reels', o.mode) + op('files', 'Single clips only', o.mode) + op('reel', 'Joined reels only', o.mode) + '</select></label>' +
+    '<label>Split by <select data-xf="group">' + op('none', 'Nothing (one reel)', o.group) + op('key', 'Each tag', o.group) + op('rng', 'Kickout range', o.group) + op('tt', 'Turnover type', o.group) + op('side', 'Team', o.group) + op('player', 'Player', o.group) + '</select></label>' +
+    '<label>Cuts <select data-xf="q">' + op('exact', 'Exact (slower, recommended)', o.q) + op('fast', 'Fast (copies, starts on a keyframe)', o.q) + '</select></label>' +
+    '<label><input type="checkbox" data-xf="cap"' + (o.cap ? ' checked' : '') + '> Caption on each clip</label></div>' +
+    '<p class="muted" style="margin:8px 0">' + pl.count + ' clip' + (pl.count === 1 ? '' : 's') + (files ? ' as single files' : '') + (files && reels ? ' and ' : '') + (reels ? (o.group === 'none' ? 'one joined reel' : reels + ' joined reel' + (reels === 1 ? '' : 's') + ' (' + pl.groups.map(function (g) { return g.name; }).slice(0, 6).join(', ') + (reels > 6 ? ', ...' : '') + ')') : '') + '. ' + (o.cap ? 'Captions need Exact cuts.' : '') + '</p>' +
+    '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri" data-vact="xscript"' + (pl.count ? '' : ' disabled') + '>Save export script (.bat)</button><button class="btn" data-vact="xcsv">Save clip list (CSV)</button></div>' +
+    '<p class="muted" style="margin:8px 0 0">Save the script into the same folder as the match video, double-click it, and the clips appear in a new folder beside it. It needs ffmpeg installed.</p></div>';
+}
+document.addEventListener('click', function (ev) {
+  var el = ev.target.closest('[data-vact]'); if (!el) return; var a = el.dataset.vact;
+  if (a === 'xscript') vDownload(vSafe('Export clips ' + S.ownName + ' v ' + S.oppName + ' ' + vBaseTitle()) + '.bat', vScript(), 'application/octet-stream');
+  else if (a === 'xcsv') vDownload(vSafe('Clip list ' + vBaseTitle()) + '.csv', vClipsCsv(), 'text/csv');
+});
+document.addEventListener('change', function (ev) {
+  var el = ev.target.closest && ev.target.closest('[data-xf]'); if (!el) return; var o = vExOpts(), k = el.dataset.xf;
+  o[k] = k === 'cap' ? el.checked : el.value; vprefSave(); render();
+});
+/* ===== end Export ===== */
 /* ===== end Video ===== */
 
 setInterval(function () { var c = document.getElementById('clock'); if (c) c.textContent = fmtClock(elapsed()); }, 250);
