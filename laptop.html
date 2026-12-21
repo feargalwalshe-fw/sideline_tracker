@@ -2192,8 +2192,8 @@ document.addEventListener('keydown', function (ev) {
 });
 /* ===== Clips (laptop only) ===== */
 var CATS = [['ko', 'Kickouts'], ['to', 'Turnovers'], ['shot', 'Shots and scores'], ['other', 'Other']];
-var CFG0 = { ko: [8, 4], to: [8, 4], shot: [8, 4], other: [6, 4] };
-function clipCfg() { if (!S.clipCfg) S.clipCfg = {}; CATS.forEach(function (c) { if (!S.clipCfg[c[0]]) S.clipCfg[c[0]] = CFG0[c[0]].slice(); }); return S.clipCfg; }
+var CFG0 = { ko: [10, 4], to: [10, 4], shot: [10, 4], other: [8, 4] };
+function clipCfg() { if (!S.clipCfg || !S.clipCfg.v) S.clipCfg = { v: 2 }; CATS.forEach(function (c) { if (!S.clipCfg[c[0]]) S.clipCfg[c[0]] = CFG0[c[0]].slice(); }); return S.clipCfg; }
 function clipEd(id) { if (!S.clipEdits) S.clipEdits = {}; if (!S.clipEdits[id]) S.clipEdits[id] = {}; return S.clipEdits[id]; }
 var CLIP_SKIP = ['attack', 'possession', 'sub', 'wide_ns'];
 function cap1(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
@@ -2248,7 +2248,7 @@ function clipsView() {
   /* lead and lag */
   h += '<div class="panel"><h3 style="margin:0 0 6px">How much to include</h3><p class="muted" style="margin:0 0 8px">A kickout and its range tag are one clip, and so are a turnover and its type. Attack and possession tags never make clips.</p>';
   CATS.forEach(function (c) {
-    h += '<div class="row" style="gap:8px;margin:4px 0;flex-wrap:wrap"><b style="width:130px">' + c[1] + '</b><label>Before <select data-csel="b" data-c="' + c[0] + '">' + [3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20].map(function (n) { return '<option value="' + n + '"' + (cfg[c[0]][0] === n ? ' selected' : '') + '>' + n + ' s</option>'; }).join('') + '</select></label><label>After <select data-csel="a" data-c="' + c[0] + '">' + [2, 3, 4, 5, 6, 8, 10, 15].map(function (n) { return '<option value="' + n + '"' + (cfg[c[0]][1] === n ? ' selected' : '') + '>' + n + ' s</option>'; }).join('') + '</select></label></div>';
+    h += '<div class="row" style="gap:8px;margin:4px 0;flex-wrap:wrap"><b style="width:130px">' + c[1] + '</b><label>Before <select data-csel="b" data-c="' + c[0] + '">' + [3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30].map(function (n) { return '<option value="' + n + '"' + (cfg[c[0]][0] === n ? ' selected' : '') + '>' + n + ' s</option>'; }).join('') + '</select></label><label>After <select data-csel="a" data-c="' + c[0] + '">' + [2, 3, 4, 5, 6, 8, 10, 15].map(function (n) { return '<option value="' + n + '"' + (cfg[c[0]][1] === n ? ' selected' : '') + '>' + n + ' s</option>'; }).join('') + '</select></label></div>';
   });
   h += '</div>';
   /* filters */
