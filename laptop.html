@@ -2085,7 +2085,7 @@ function vEvWho(e) { return e.key === 'sub' || e.pid != null ? (e.pid == null ? 
 
 function vHelp(which) {
   var t = which === 'video' ? '<p>Play the video to the moment the ball is thrown in, pause, then press Set to current time. Each half is set on its own. Click an event to jump to it, and use Re-sync on an event if the tags drift. The video is played from this computer and never uploaded.</p><p>Keys: Space play/pause, \u2190 \u2192 5 s, Shift \u2190 \u2192 1 s, J L 10 s, comma and full stop change speed.</p>' :
-    '<p>A kickout and its range tag are one clip, and so are a turnover and its type. Attack and possession tags never make clips. Use the filters to choose clips, then Split by to make one reel per tag, range, type, team or player.</p><p>Export script: save it into the same folder as the match video and double-click it. If Windows blocks it, use Copy PowerShell commands: open the video\'s folder in File Explorer, click the address bar, type powershell, press Enter, then paste.</p><p>Export in the browser records each clip as it plays, so it takes as long as the clips last. Keep the tab open and in front.</p><p>Coach page: put the saved HTML file in the exported clips folder. Coaches double-click it to play the clips. Share the folder privately only.</p>';
+    '<p>A kickout and its range tag are one clip, and so are a turnover and its type. Attack and possession tags never make clips. Use the filters to choose clips, then Split by to make one reel per tag, range, type, team or player.</p><p>Export records each clip as it plays, so it takes as long as the clips last. Keep the tab open and in front. Close other programs while it runs for the smoothest result.</p><p>Coach page: put the saved HTML file in the exported clips folder. Coaches double-click it to play the clips. Share the folder privately only.</p>';
   return '<details class="exp" style="margin-top:4px"><summary>Help</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
 }
 function videoView() {
@@ -2328,7 +2328,7 @@ document.addEventListener('change', function (ev) {
 });
 /* ===== end Clips ===== */
 /* ===== Export (laptop only) ===== */
-function vExOpts() { if (!vprefs.ex) vprefs.ex = { mode: 'both', group: 'none', q: 'exact', cap: false }; return vprefs.ex; }
+function vExOpts() { if (!vprefs.ex) vprefs.ex = { mode: 'both', group: 'none', q: 'exact', cap: false, res: 'smooth' }; if (!vprefs.ex.res) vprefs.ex.res = 'smooth'; return vprefs.ex; }
 function vSafe(t) { return cleanName(String(t).replace(/[\u00b7:]/g, '-')); }
 function vCapText(t) { return String(t).replace(/[^A-Za-z0-9 .#\/-]/g, '').replace(/\s+/g, ' ').trim(); }
 function vGroupOf(c, g) {
@@ -2465,10 +2465,9 @@ function exportPanel() {
   return '<div class="panel"><h3 style="margin:0 0 6px">Export</h3>' +
     '<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><label>Make <select data-xf="mode">' + op('both', 'Single clips and joined reels', o.mode) + op('files', 'Single clips only', o.mode) + op('reel', 'Joined reels only', o.mode) + '</select></label>' +
     '<label>Split by <select data-xf="group">' + op('none', 'Nothing (one reel)', o.group) + op('key', 'Each tag', o.group) + op('rng', 'Kickout range', o.group) + op('tt', 'Turnover type', o.group) + op('side', 'Team', o.group) + op('player', 'Player', o.group) + '</select></label>' +
-    '<label>Cuts <select data-xf="q">' + op('exact', 'Exact (slower, recommended)', o.q) + op('fast', 'Fast (copies, starts on a keyframe)', o.q) + '</select></label>' +
-    '<label><input type="checkbox" data-xf="cap"' + (o.cap ? ' checked' : '') + '> Caption on each clip</label></div>' +
-    '<p class="muted" style="margin:8px 0">' + pl.count + ' clip' + (pl.count === 1 ? '' : 's') + (files ? ' as single files' : '') + (files && reels ? ' and ' : '') + (reels ? (o.group === 'none' ? 'one joined reel' : reels + ' joined reel' + (reels === 1 ? '' : 's') + ' (' + pl.groups.map(function (g) { return g.name; }).slice(0, 6).join(', ') + (reels > 6 ? ', ...' : '') + ')') : '') + '. ' + (o.cap ? 'Captions need Exact cuts.' : '') + '</p>' +
-    '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri" data-vact="xscript"' + (pl.count ? '' : ' disabled') + '>Save export script (.bat)</button><button class="btn" data-vact="xps"' + (pl.count ? '' : ' disabled') + '>Copy PowerShell commands</button><button class="btn" data-vact="xcsv">Save clip list (CSV)</button><button class="btn" data-vact="xcoach"' + (pl.count ? '' : ' disabled') + '>Save coach page</button></div>' + (ui.psOut ? '<p class="muted" style="margin:8px 0 4px">Could not copy automatically. Select all of this text and copy it:</p><textarea readonly rows="6" style="width:100%;font-size:.75rem" onfocus="this.select()">' + esc(ui.psOut) + '</textarea>' : '') + bexpPanel() + '</div>';
+    '</div>' +
+    '<p class="muted" style="margin:8px 0">' + pl.count + ' clip' + (pl.count === 1 ? '' : 's') + (files ? ' as single files' : '') + (files && reels ? ' and ' : '') + (reels ? (o.group === 'none' ? 'one joined reel' : reels + ' joined reel' + (reels === 1 ? '' : 's') + ' (' + pl.groups.map(function (g) { return g.name; }).slice(0, 6).join(', ') + (reels > 6 ? ', ...' : '') + ')') : '') + '.</p>' +
+    '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-vact="xcoach"' + (pl.count ? '' : ' disabled') + '>Save coach page</button></div>' + bexpPanel() + '</div>';
 }
 document.addEventListener('click', function (ev) {
   var el = ev.target.closest('[data-vact]'); if (!el) return; var a = el.dataset.vact;
