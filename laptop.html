@@ -2432,7 +2432,7 @@ function exportPanel() {
     '<label><input type="checkbox" data-xf="cap"' + (o.cap ? ' checked' : '') + '> Caption on each clip</label></div>' +
     '<p class="muted" style="margin:8px 0">' + pl.count + ' clip' + (pl.count === 1 ? '' : 's') + (files ? ' as single files' : '') + (files && reels ? ' and ' : '') + (reels ? (o.group === 'none' ? 'one joined reel' : reels + ' joined reel' + (reels === 1 ? '' : 's') + ' (' + pl.groups.map(function (g) { return g.name; }).slice(0, 6).join(', ') + (reels > 6 ? ', ...' : '') + ')') : '') + '. ' + (o.cap ? 'Captions need Exact cuts.' : '') + '</p>' +
     '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri" data-vact="xscript"' + (pl.count ? '' : ' disabled') + '>Save export script (.bat)</button><button class="btn" data-vact="xps"' + (pl.count ? '' : ' disabled') + '>Copy PowerShell commands</button><button class="btn" data-vact="xcsv">Save clip list (CSV)</button></div>' + (ui.psOut ? '<p class="muted" style="margin:8px 0 4px">Could not copy automatically. Select all of this text and copy it:</p><textarea readonly rows="6" style="width:100%;font-size:.75rem" onfocus="this.select()">' + esc(ui.psOut) + '</textarea>' : '') +
-    '<p class="muted" style="margin:8px 0 0">Save the script into the same folder as the match video, double-click it, and the clips appear in a new folder beside it. It needs ffmpeg installed. If Windows blocks the file, use Copy PowerShell commands instead: open the folder that holds the video in File Explorer, click its address bar, type powershell, press Enter, then paste and press Enter.</p></div>';
+    '<p class="muted" style="margin:8px 0 0">Save the script into the same folder as the match video, double-click it, and the clips appear in a new folder beside it. It needs ffmpeg installed. If Windows blocks the file, use Copy PowerShell commands instead: open the folder that holds the video in File Explorer, click its address bar, type powershell, press Enter, then paste and press Enter.</p>' + bexpPanel() + '</div>';
 }
 document.addEventListener('click', function (ev) {
   var el = ev.target.closest('[data-vact]'); if (!el) return; var a = el.dataset.vact;
@@ -2449,6 +2449,85 @@ document.addEventListener('change', function (ev) {
   o[k] = k === 'cap' ? el.checked : el.value; vprefSave(); render();
 });
 /* ===== end Export ===== */
+/* ===== In-browser export (laptop only): records each clip as it plays and saves it ===== */
+var VX = { run: false, cancel: false, msg: '' };
+function vMime() {
+  var c = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  try { for (var i = 0; i < c.length; i++) if (window.MediaRecorder && MediaRecorder.isTypeSupported(c[i])) return c[i]; } catch (e) {}
+  return '';
+}
+function vWait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function vSeekTo(t) {
+  return new Promise(function (res) {
+    var v = VID.el, done = false, fin = function () { if (!done) { done = true; v.removeEventListener('seeked', fin); res(); } };
+    v.addEventListener('seeked', fin); v.currentTime = t; setTimeout(fin, 6000);
+  });
+}
+async function vRecord(segs, mime, label, idx, n) {
+  var v = VID.el, stream = v.captureStream ? v.captureStream() : null; if (!stream) throw new Error('This browser cannot record the video.');
+  var rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8000000 }), chunks = [];
+  rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+  var stopped = new Promise(function (r) { rec.onstop = r; });
+  v.pause(); var started = false;
+  for (var i = 0; i < segs.length && !VX.cancel; i++) {
+    if (started) rec.pause();
+    await vSeekTo(segs[i][0]); await vWait(120);
+    if (!started) { rec.start(); started = true; } else rec.resume();
+    await v.play();
+    while (!VX.cancel && v.currentTime < segs[i][1] && !v.ended) await vWait(40);
+    v.pause();
+  }
+  if (started) rec.stop(); else return null;
+  await stopped; return VX.cancel ? null : new Blob(chunks, { type: mime.split(';')[0] });
+}
+async function vSaveBlob(dir, sub, name, blob) {
+  if (dir) {
+    var d = dir; if (sub) d = await dir.getDirectoryHandle(sub, { create: true });
+    var fh = await d.getFileHandle(name, { create: true }), w = await fh.createWritable(); await w.write(blob); await w.close();
+  } else {
+    var a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = (sub ? sub + ' - ' : '') + name; a.style.display = 'none'; document.body.appendChild(a); a.click();
+    await vWait(600); URL.revokeObjectURL(u); a.remove();
+  }
+}
+async function vBrowserExport() {
+  var o = vExOpts(), pl = vExPlan(), mime = vMime(); if (!mime || !VID.url || !pl.count) return;
+  var ext = mime.indexOf('mp4') === 0 ? '.mp4' : '.webm', dir = null, game = vSafe('Clips ' + S.ownName + ' v ' + S.oppName + ' ' + S.date);
+  VX.cancel = false; vStopClip(); VID.el.playbackRate = 1;
+  try { if (window.showDirectoryPicker) { dir = await window.showDirectoryPicker({ mode: 'readwrite' }); dir = await dir.getDirectoryHandle(game, { create: true }); } } catch (e) { if (e && e.name === 'AbortError') return; dir = null; }
+  VX.run = true; var n = 0, total = pl.count * (o.mode === 'both' ? 2 : 1), err = '';
+  try {
+    for (var gi = 0; gi < pl.groups.length && !VX.cancel; gi++) {
+      var g = pl.groups[gi], ok = [];
+      if (o.mode !== 'reel') for (var i = 0; i < g.clips.length && !VX.cancel; i++) {
+        var x = g.clips[i]; n++; VX.msg = 'Clip ' + n + ' of ' + total + ': ' + x.file; render();
+        var b = await vRecord([[x.c.t0, x.c.t1]], mime); if (b) await vSaveBlob(dir, g.name, x.file + ext, b);
+      }
+      if (o.mode !== 'files' && !VX.cancel) {
+        n += g.clips.length; VX.msg = 'Joining ' + g.clips.length + ' clips' + (g.name ? ': ' + g.name : ''); render();
+        var rb = await vRecord(g.clips.map(function (x) { return [x.c.t0, x.c.t1]; }), mime);
+        if (rb) await vSaveBlob(dir, '', vSafe(pl.base + (g.name ? ' - ' + g.name : '')) + ext, rb);
+      }
+    }
+  } catch (e) { err = String(e && e.message || e); }
+  VID.el.pause(); VX.run = false;
+  VX.msg = err ? 'Stopped: ' + err : VX.cancel ? 'Cancelled. Clips already finished are saved.' : 'Done. ' + (dir ? 'The files are in the folder "' + game + '" you chose.' : 'The files are in your Downloads folder.');
+  render();
+}
+function bexpPanel() {
+  var mime = vMime(), pl = vExPlan(), o = vExOpts(), secs = pl.groups.reduce(function (s, g) { return s + g.clips.reduce(function (t, x) { return t + (x.c.t1 - x.c.t0); }, 0); }, 0) * (o.mode === 'both' ? 2 : 1);
+  var h = '<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><h3 style="margin:0 0 6px">Export MP4 files in the browser</h3>';
+  if (!mime) return h + '<p class="muted" style="margin:0">This browser cannot record video. Use Edge or Chrome.</p></div>';
+  h += '<p class="muted" style="margin:0 0 8px">No ffmpeg or scripts. The app plays each clip and records it, so it takes as long as the clips last (about ' + Math.max(1, Math.round(secs / 60)) + ' min for this selection). Keep this tab open and in front, and let the sound play. ' + (mime.indexOf('mp4') === 0 ? 'Files are saved as MP4.' : 'This browser saves WebM rather than MP4. Edge or Chrome, kept up to date, saves MP4.') + ' Captions and the Exact or Fast choice only apply to the script.</p>';
+  if (VX.run) h += '<div class="row" style="gap:8px;align-items:center"><b>' + esc(VX.msg) + '</b><button class="btn" data-vact="xbcancel">Cancel</button></div>';
+  else h += '<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button class="btn pri" data-vact="xbrowser"' + (VID.url && pl.count ? '' : ' disabled') + '>Export in the browser</button>' + (VX.msg ? '<span class="muted">' + esc(VX.msg) + '</span>' : '') + '</div>' + (VID.url ? '' : '<p class="muted" style="margin:6px 0 0">Load the video on the Video tab first.</p>');
+  return h + '</div>';
+}
+document.addEventListener('click', function (ev) {
+  var el = ev.target.closest('[data-vact]'); if (!el) return; var a = el.dataset.vact;
+  if (a === 'xbrowser' && !VX.run) { VX.msg = ''; vBrowserExport(); }
+  else if (a === 'xbcancel') { VX.cancel = true; }
+});
+/* ===== end In-browser export ===== */
 /* ===== end Video ===== */
 
 setInterval(function () { var c = document.getElementById('clock'); if (c) c.textContent = fmtClock(elapsed()); }, 250);
