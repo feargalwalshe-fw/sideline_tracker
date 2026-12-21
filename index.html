@@ -305,6 +305,7 @@ h3.sub { font-family: var(--font-display); font-size: 1rem; letter-spacing: .06e
   .pg { transform: none !important; box-shadow: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
 </style>
 <div id="app"></div>
 <script>
@@ -1184,17 +1185,19 @@ function sheetHtml(d) {
 
 function navHtml() {
   var tabs = [['team', shortName(S.ownName)], ['opp', shortName(S.oppName)], ['log', 'Log'], ['dash', 'Dashboard'], ['stats', 'Stats'], ['games', 'Games'], ['setup', 'Setup']];
+  
   return '<nav class="tabs" aria-label="Sections"><div class="wrap">' + tabs.map(function (t) { return '<button data-act="tab" data-v="' + t[0] + '"' + (ui.tab === t[0] ? ' aria-current="page"' : '') + '>' + esc(t[1]) + '</button>'; }).join('') + '</div></nav>';
 }
 
 function render() {
   jphVars();
   var y = window.scrollY, d = derive(), v, shEl = document.querySelector('.sheet'), sy = shEl ? shEl.scrollTop : 0;
-  if (ui.tab === 'team') v = sideView('us', d); else if (ui.tab === 'opp') v = sideView('opp', d); else if (ui.tab === 'log') v = logView(); else if (ui.tab === 'dash') v = dashView(d); else if (ui.tab === 'stats') v = statsView(d); else if (ui.tab === 'games') v = gamesView(); else v = setupView();
+  if (ui.tab === 'team') v = sideView('us', d); else if (ui.tab === 'opp') v = sideView('opp', d); else if (ui.tab === 'log') v = logView(); else if (ui.tab === 'dash') v = dashView(d); else if (ui.tab === 'stats') v = statsView(d); else if (ui.tab === 'games') v = gamesView();  else v = setupView();
   var toast = ui.toast ? '<div class="toast" id="toast" role="status"><span>' + esc(ui.toast) + '</span>' + (ui.toastUndo ? '<button data-act="undo">Undo</button>' : '') + '</div>' : '';
   document.getElementById('app').innerHTML = headerHtml(d) + '<main class="wrap">' + v + '</main>' + navHtml() + sheetHtml(d) + editHtml() + pickerHtml() + askHtml() + toast;
   window.scrollTo(0, y);
   if (sy) { var ns = document.querySelector('.sheet'); if (ns) ns.scrollTop = sy; }
+  
 }
 
 /* Automatic possession count: a possession starts when a team wins the ball and ends with a shot or a turnover */
@@ -1998,6 +2001,7 @@ function copyCsv(id) {
   function fallback() { try { ta.focus(); ta.select(); done(document.execCommand('copy')); } catch (e) { done(false); } }
   try { navigator.clipboard.writeText(ta.value).then(function () { done(true); }, fallback); } catch (e) { fallback(); }
 }
+
 
 setInterval(function () { var c = document.getElementById('clock'); if (c) c.textContent = fmtClock(elapsed()); }, 250);
 render();
