@@ -2087,7 +2087,7 @@ function vEvWho(e) { return e.key === 'sub' || e.pid != null ? (e.pid == null ? 
 function vHelp(which) {
   var t = which === 'video' ? '<p>Play the video to the moment the ball is thrown in, pause, then press Set to current time. Each half is set on its own. Click an event to jump to it, and use Re-sync on an event if the tags drift. The video is played from this computer and never uploaded.</p><p>Keys: Space play/pause, \u2190 \u2192 5 s, Shift \u2190 \u2192 1 s, J L 10 s, comma and full stop change speed.</p>' :
     '<p>A kickout and its range tag are one clip, and so are a turnover and its type. Only kickouts, turnovers and shots make clips. Use the filters to choose clips, then Split by to make one reel per tag, range, type, team or player.</p><p>Export records each clip as it plays, so it takes as long as the clips last. Keep the tab open and in front. Close other programs while it runs for the smoothest result.</p><p>Coach page: the export puts the clips in a _clips folder and writes Coach page.html beside it. If you export again later, press Save coach page and choose that same folder. Coaches double-click it to play them. Share the folder privately only.</p>';
-  return '<details class="exp" style="margin-top:4px"><summary>Help (laptop version 51)</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
+  return '<details class="exp" style="margin-top:4px"><summary>Help (laptop version 53)</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
 }
 function videoView() {
   var halves = [1, 2].concat(S.events.some(function (e) { return e.half === 3; }) ? [3] : []);
@@ -2510,6 +2510,7 @@ function exportPanel() {
   return '<div class="panel"><h3 style="margin:0 0 6px">Export</h3>' +
     '<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><label>Make <select data-xf="mode">' + op('both', 'Single clips and joined reels', o.mode) + op('files', 'Single clips only', o.mode) + op('reel', 'Joined reels only', o.mode) + '</select></label>' +
     '<label>Split by <select data-xf="group">' + op('none', 'Nothing (one reel)', o.group) + op('key', 'Each tag', o.group) + op('rng', 'Kickout range', o.group) + op('tt', 'Turnover type', o.group) + op('side', 'Team', o.group) + op('player', 'Player', o.group) + '</select></label>' +
+    '<label>Quality <select data-xf="qual">' + op('full', 'Full quality', o.qual || 'full') + op('phone', 'Phone size (small files, for sharing online)', o.qual || 'full') + '</select></label>' +
     '</div>' +
     '<p class="muted" style="margin:8px 0">' + pl.count + ' clip' + (pl.count === 1 ? '' : 's') + (files ? ' as single files' : '') + (files && reels ? ' and ' : '') + (reels ? (o.group === 'none' ? 'one joined reel' : reels + ' joined reel' + (reels === 1 ? '' : 's') + ' (' + pl.groups.map(function (g) { return g.name; }).slice(0, 6).join(', ') + (reels > 6 ? ', ...' : '') + ')') : '') + '.</p>' +
     '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-vact="xcoach"' + (pl.count ? '' : ' disabled') + '>Save coach page</button></div>' + bexpPanel() + '</div>';
@@ -2550,7 +2551,7 @@ function vSeekTo(t) {
 }
 async function vRecord(segs, mime, label, idx, n) {
   var v = VID.el, stream = v.captureStream ? v.captureStream() : null; if (!stream) throw new Error('This browser cannot record the video.');
-  var rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 14000000 }), chunks = [];
+  var rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: (vExOpts().qual === 'phone' ? 4000000 : 14000000) }), chunks = [];
   rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
   var stopped = new Promise(function (r) { rec.onstop = r; });
   v.pause(); var started = false;
