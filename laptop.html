@@ -2085,7 +2085,7 @@ function vEvWho(e) { return e.key === 'sub' || e.pid != null ? (e.pid == null ? 
 
 function vHelp(which) {
   var t = which === 'video' ? '<p>Play the video to the moment the ball is thrown in, pause, then press Set to current time. Each half is set on its own. Click an event to jump to it, and use Re-sync on an event if the tags drift. The video is played from this computer and never uploaded.</p><p>Keys: Space play/pause, \u2190 \u2192 5 s, Shift \u2190 \u2192 1 s, J L 10 s, comma and full stop change speed.</p>' :
-    '<p>A kickout and its range tag are one clip, and so are a turnover and its type. Attack and possession tags never make clips. Use the filters to choose clips, then Split by to make one reel per tag, range, type, team or player.</p><p>Export records each clip as it plays, so it takes as long as the clips last. Keep the tab open and in front. Close other programs while it runs for the smoothest result.</p><p>Coach page: press Save coach page and choose the folder that holds the exported clips. The page is written into that folder, so keep it with the clips. Coaches double-click it to play them. Share the folder privately only.</p>';
+    '<p>A kickout and its range tag are one clip, and so are a turnover and its type. Only kickouts, turnovers and shots make clips. Use the filters to choose clips, then Split by to make one reel per tag, range, type, team or player.</p><p>Export records each clip as it plays, so it takes as long as the clips last. Keep the tab open and in front. Close other programs while it runs for the smoothest result.</p><p>Coach page: press Save coach page and choose the folder that holds the exported clips. The page is written into that folder, so keep it with the clips. Coaches double-click it to play them. Share the folder privately only.</p>';
   return '<details class="exp" style="margin-top:4px"><summary>Help</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
 }
 function videoView() {
@@ -2199,7 +2199,7 @@ document.addEventListener('keydown', function (ev) {
   if (hit) ev.preventDefault();
 });
 /* ===== Clips (laptop only) ===== */
-var CATS = [['ko', 'Kickouts'], ['to', 'Turnovers'], ['shot', 'Shots and scores'], ['other', 'Other']];
+var CATS = [['ko', 'Kickouts'], ['to', 'Turnovers'], ['shot', 'Shots and scores']];
 var CFG0 = { ko: [10, 4], to: [10, 4], shot: [10, 4], other: [8, 4] };
 function clipCfg() { if (!S.clipCfg || !S.clipCfg.v) S.clipCfg = { v: 2 }; CATS.forEach(function (c) { if (!S.clipCfg[c[0]]) S.clipCfg[c[0]] = CFG0[c[0]].slice(); }); return S.clipCfg; }
 function clipEd(id) { if (!S.clipEdits) S.clipEdits = {}; if (!S.clipEdits[id]) S.clipEdits[id] = {}; return S.clipEdits[id]; }
@@ -2226,6 +2226,7 @@ function vClipList() {
   S.events.forEach(function (e) {
     if (CLIP_SKIP.indexOf(e.key) >= 0 || KO_DIST.indexOf(e.key) >= 0 || TT_KEYS.indexOf(e.key) >= 0 || !BYKEY[e.key]) return;
     var cat = (OWN_KO.indexOf(e.key) >= 0 || OPP_KO.indexOf(e.key) >= 0) ? 'ko' : (TO_WON.indexOf(e.key) >= 0 || TO_LOST.indexOf(e.key) >= 0) ? 'to' : (SHOT_END.indexOf(e.key) >= 0 || DEADBALL.indexOf(e.key) >= 0) ? 'shot' : 'other';
+    if (cat === 'other') return;
     var v = vTimeOf(e); if (v == null) return;
     var extra = cat === 'ko' ? rl[e.id] : cat === 'to' ? tl[e.id] : null, lo = v, hi = v;
     if (extra) { var v2 = vTimeOf(extra); if (v2 != null) { lo = Math.min(lo, v2); hi = Math.max(hi, v2); } }
