@@ -314,7 +314,13 @@ h3.sub { font-family: var(--font-display); font-size: 1rem; letter-spacing: .06e
 .panel label { display: inline-flex; gap: 6px; align-items: center; flex-wrap: nowrap; }
 #vpane .vbar .muted { margin-left: auto; font-variant-numeric: tabular-nums; }
 body.vidmode main.wrap { max-width: none; margin-right: 52vw; margin-left: 0; padding-right: 16px; }
-.tabs .wrap { grid-template-columns: repeat(8, 1fr); }
+.tabs .wrap { grid-template-columns: repeat(9, 1fr); }
+.vlog li.off { opacity: .5; }
+.panel .row select { width: auto; min-width: 0; max-width: 100%; }
+.vlog .trim .x { min-height: 30px; width: auto; padding: 0 8px; font-size: .75rem; }
+.vlog .vrow { min-height: 0; }
+.vlog .trim { display: inline-flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.vlog.clips li { grid-template-columns: 78px 1fr auto; align-items: start; }
 .vlog li { grid-template-columns: 62px 1fr auto; }
 .vlog li.cur { background: rgba(28,79,214,.12); }
 .vlog li.sel { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -1202,14 +1208,14 @@ function sheetHtml(d) {
 
 function navHtml() {
   var tabs = [['team', shortName(S.ownName)], ['opp', shortName(S.oppName)], ['log', 'Log'], ['dash', 'Dashboard'], ['stats', 'Stats'], ['games', 'Games'], ['setup', 'Setup']];
-   tabs.splice(5, 0, ['video', 'Video']); 
+   tabs.splice(5, 0, ['video', 'Video'], ['clips', 'Clips']); 
   return '<nav class="tabs" aria-label="Sections"><div class="wrap">' + tabs.map(function (t) { return '<button data-act="tab" data-v="' + t[0] + '"' + (ui.tab === t[0] ? ' aria-current="page"' : '') + '>' + esc(t[1]) + '</button>'; }).join('') + '</div></nav>';
 }
 
 function render() {
   jphVars();
   var y = window.scrollY, d = derive(), v, shEl = document.querySelector('.sheet'), sy = shEl ? shEl.scrollTop : 0;
-  if (ui.tab === 'team') v = sideView('us', d); else if (ui.tab === 'opp') v = sideView('opp', d); else if (ui.tab === 'log') v = logView(); else if (ui.tab === 'dash') v = dashView(d); else if (ui.tab === 'stats') v = statsView(d); else if (ui.tab === 'games') v = gamesView();  else if (ui.tab === 'video') v = videoView();  else v = setupView();
+  if (ui.tab === 'team') v = sideView('us', d); else if (ui.tab === 'opp') v = sideView('opp', d); else if (ui.tab === 'log') v = logView(); else if (ui.tab === 'dash') v = dashView(d); else if (ui.tab === 'stats') v = statsView(d); else if (ui.tab === 'games') v = gamesView();  else if (ui.tab === 'video') v = videoView(); else if (ui.tab === 'clips') v = clipsView();  else v = setupView();
   var toast = ui.toast ? '<div class="toast" id="toast" role="status"><span>' + esc(ui.toast) + '</span>' + (ui.toastUndo ? '<button data-act="undo">Undo</button>' : '') + '</div>' : '';
   document.getElementById('app').innerHTML = headerHtml(d) + '<main class="wrap">' + v + '</main>' + navHtml() + sheetHtml(d) + editHtml() + pickerHtml() + askHtml() + toast;
   window.scrollTo(0, y);
@@ -2137,13 +2143,13 @@ function vTick() {
 }
 function vLayout() {
   var p = document.getElementById('vpane'); if (!p) return;
-  var on = ui.tab === 'video'; p.hidden = !on; document.body.classList.toggle('vidmode', on);
+  var on = ui.tab === 'video' || ui.tab === 'clips'; p.hidden = !on; document.body.classList.toggle('vidmode', on);
   if (on) { var b = document.querySelector('.board'); p.style.top = window.innerWidth > 900 ? (b ? b.getBoundingClientRect().bottom : 0) + 'px' : 'auto'; }
 }
 function videoAfterRender() {
   if (!VID.el) vPaneInit();
   if (VID.gid && VID.gid !== S.gameId) vUnload();
-  if (ui.tab === 'video' && !VID.url && !VID.saved && !VID.chk) { VID.chk = S.gameId; vGetHandle(S.gameId, function (r) { if (r) { VID.saved = r; vReopen(false); render(); } }); }
+  if ((ui.tab === 'video' || ui.tab === 'clips') && !VID.url && !VID.saved && !VID.chk) { VID.chk = S.gameId; vGetHandle(S.gameId, function (r) { if (r) { VID.saved = r; vReopen(false); render(); } }); }
   if (VID.chk && VID.chk !== S.gameId) { VID.chk = null; VID.saved = null; }
   vLayout();
 }
@@ -2171,7 +2177,7 @@ document.addEventListener('change', function (ev) {
   else if (k === 'rate') { vprefs.rate = Number(el.value); VID.el.playbackRate = vprefs.rate; }
 });
 document.addEventListener('keydown', function (ev) {
-  if (ui.tab !== 'video' || !VID.el || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if ((ui.tab !== 'video' && ui.tab !== 'clips') || !VID.el || ev.ctrlKey || ev.metaKey || ev.altKey) return;
   var t = ev.target, tn = t && t.tagName; if (tn === 'INPUT' || tn === 'TEXTAREA' || tn === 'SELECT') return;
   var v = VID.el, k = ev.key, hit = true;
   if (k === ' ' || k === 'k') { if (tn === 'BUTTON' && k === ' ') return; if (v.paused) v.play().catch(function () {}); else v.pause(); }
@@ -2183,6 +2189,123 @@ document.addEventListener('keydown', function (ev) {
   else hit = false;
   if (hit) ev.preventDefault();
 });
+/* ===== Clips (laptop only) ===== */
+var CATS = [['ko', 'Kickouts'], ['to', 'Turnovers'], ['shot', 'Shots and scores'], ['other', 'Other']];
+var CFG0 = { ko: [8, 4], to: [8, 4], shot: [8, 4], other: [6, 4] };
+function clipCfg() { if (!S.clipCfg) S.clipCfg = {}; CATS.forEach(function (c) { if (!S.clipCfg[c[0]]) S.clipCfg[c[0]] = CFG0[c[0]].slice(); }); return S.clipCfg; }
+function clipEd(id) { if (!S.clipEdits) S.clipEdits = {}; if (!S.clipEdits[id]) S.clipEdits[id] = {}; return S.clipEdits[id]; }
+var CLIP_SKIP = ['attack', 'possession', 'sub', 'wide_ns'];
+function cap1(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+/* Same pairing rule as the Turnovers report: a turnover type tag belongs to the nearest turnover within 30 s, same side preferred */
+function vTypeLinks() {
+  var tos = S.events.filter(function (e) { return TO_WON.indexOf(e.key) >= 0 || TO_LOST.indexOf(e.key) >= 0; }), tags = S.events.filter(function (e) { return TT_KEYS.indexOf(e.key) >= 0; }), used = {}, gu = {}, pairs = [], link = {};
+  tags.forEach(function (g) { tos.forEach(function (x) { if (x.half === g.half && Math.abs(x.t - g.t) <= 30000) pairs.push({ g: g, x: x, d: Math.abs(x.t - g.t) + (x.t > g.t ? 1 : 0) + (x.side === g.side ? 0 : 500) }); }); });
+  pairs.sort(function (a, b) { return a.d - b.d; });
+  pairs.forEach(function (p) { if (gu[p.g.id] || used[p.x.id]) return; gu[p.g.id] = used[p.x.id] = 1; link[p.x.id] = p.g; });
+  return link;
+}
+/* A kickout range tag (Short, Mid or Long) belongs to the nearest kickout of the same team within 20 s */
+function vRangeLinks() {
+  var kos = S.events.filter(function (e) { return OWN_KO.indexOf(e.key) >= 0 || OPP_KO.indexOf(e.key) >= 0; }), ds = S.events.filter(function (e) { return KO_DIST.indexOf(e.key) >= 0; }), used = {}, gu = {}, pairs = [], link = {};
+  ds.forEach(function (g) { kos.forEach(function (x) { if (x.half === g.half && Math.abs(x.t - g.t) <= 20000 && (x.key.indexOf('own_') === 0) === (g.key.indexOf('own_') === 0)) pairs.push({ g: g, x: x, d: Math.abs(x.t - g.t) + (x.t > g.t ? 1 : 0) }); }); });
+  pairs.sort(function (a, b) { return a.d - b.d; });
+  pairs.forEach(function (p) { if (gu[p.g.id] || used[p.x.id]) return; gu[p.g.id] = used[p.x.id] = 1; link[p.x.id] = p.g; });
+  return link;
+}
+function vClipList() {
+  var cfg = clipCfg(), tl = vTypeLinks(), rl = vRangeLinks(), out = [];
+  S.events.forEach(function (e) {
+    if (CLIP_SKIP.indexOf(e.key) >= 0 || KO_DIST.indexOf(e.key) >= 0 || TT_KEYS.indexOf(e.key) >= 0 || !BYKEY[e.key]) return;
+    var cat = (OWN_KO.indexOf(e.key) >= 0 || OPP_KO.indexOf(e.key) >= 0) ? 'ko' : (TO_WON.indexOf(e.key) >= 0 || TO_LOST.indexOf(e.key) >= 0) ? 'to' : (SHOT_END.indexOf(e.key) >= 0 || DEADBALL.indexOf(e.key) >= 0) ? 'shot' : 'other';
+    var v = vTimeOf(e); if (v == null) return;
+    var extra = cat === 'ko' ? rl[e.id] : cat === 'to' ? tl[e.id] : null, lo = v, hi = v;
+    if (extra) { var v2 = vTimeOf(extra); if (v2 != null) { lo = Math.min(lo, v2); hi = Math.max(hi, v2); } }
+    var b = cfg[cat][0], a = cfg[cat][1], ed = (S.clipEdits && S.clipEdits[e.id]) || {};
+    var b0 = Math.max(0, lo - b), b1 = hi + a;
+    var t0 = Math.max(0, b0 + (ed.ds || 0)), t1 = Math.max(t0 + 1, b1 + (ed.de || 0));
+    var rng = cat === 'ko' && extra ? extra.key.split('_d_')[1] : '', tt = cat === 'to' && extra ? extra.key : '';
+    var txt = BYKEY[e.key].l + (rng ? ' \u00b7 ' + cap1(rng) + ' range' : '') + (tt ? ' \u00b7 ' + BYKEY[tt].l : '');
+    var mm = Math.floor(e.t / 60000), ss = Math.floor(e.t / 1000) % 60;
+    out.push({ id: e.id, e: e, cat: cat, key: e.key, side: e.side, half: e.half, pid: e.pid, text: txt, who: vEvWho(e), rng: rng, tt: tt, b0: b0, b1: b1, t0: t0, t1: t1, ex: !!ed.x,
+      clock: mm + 'm' + pad2(ss), name: BYKEY[e.key].l + (e.pid != null ? ' - ' + pno(e.pid) : '') + ' - ' + halfLbl(e.half) + ' ' + mm + 'm' + pad2(ss) });
+  });
+  out.sort(function (p, q) { return p.t0 - q.t0; });
+  return out;
+}
+function vClipsFiltered(all) {
+  var f = ui.cf = ui.cf || { side: '', half: 0, cat: '', key: '', pid: '', rng: '', tt: '' };
+  return all.filter(function (c) {
+    return (!f.side || c.side === f.side) && (!f.half || c.half === f.half) && (!f.cat || c.cat === f.cat) && (!f.key || c.key === f.key) && (f.pid === '' || String(c.pid) === f.pid) &&
+      (!f.rng || (f.rng === '_' ? !c.rng : c.rng === f.rng)) && (!f.tt || (f.tt === '_' ? !c.tt : c.tt === f.tt));
+  });
+}
+function clipsView() {
+  var cfg = clipCfg(), f = ui.cf = ui.cf || { side: '', half: 0, cat: '', key: '', pid: '', rng: '', tt: '' };
+  var h = '<div class="view"><div class="row"><h2 style="margin:0;flex:1">Clips</h2></div>';
+  if (!(S.vsync && (S.vsync[1] || S.vsync[2] || S.vsync[3]))) return h + '<div class="panel"><div class="empty">Set the throw-in points on the Video tab first. Clips are cut around each tag using them.</div></div></div>';
+  var all = vClipList(), list = vClipsFiltered(all), inc = list.filter(function (c) { return !c.ex; }), tot = inc.reduce(function (s, c) { return s + (c.t1 - c.t0); }, 0);
+  /* lead and lag */
+  h += '<div class="panel"><h3 style="margin:0 0 6px">How much to include</h3><p class="muted" style="margin:0 0 8px">A kickout and its range tag are one clip, and so are a turnover and its type. Attack and possession tags never make clips.</p>';
+  CATS.forEach(function (c) {
+    h += '<div class="row" style="gap:8px;margin:4px 0;flex-wrap:wrap"><b style="width:130px">' + c[1] + '</b><label>Before <select data-csel="b" data-c="' + c[0] + '">' + [3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20].map(function (n) { return '<option value="' + n + '"' + (cfg[c[0]][0] === n ? ' selected' : '') + '>' + n + ' s</option>'; }).join('') + '</select></label><label>After <select data-csel="a" data-c="' + c[0] + '">' + [2, 3, 4, 5, 6, 8, 10, 15].map(function (n) { return '<option value="' + n + '"' + (cfg[c[0]][1] === n ? ' selected' : '') + '>' + n + ' s</option>'; }).join('') + '</select></label></div>';
+  });
+  h += '</div>';
+  /* filters */
+  function opt(v, l, cur) { return '<option value="' + v + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + esc(l) + '</option>'; }
+  var catAll = all.filter(function (c) { return !f.cat || c.cat === f.cat; }), keys = {}, pids = {};
+  catAll.forEach(function (c) { keys[c.key] = (keys[c.key] || 0) + 1; if (c.pid != null && (!f.side || c.side === f.side)) pids[c.pid] = 1; });
+  h += '<div class="panel"><h3 style="margin:0 0 6px">Show</h3><div class="row" style="gap:10px;flex-wrap:wrap">' +
+    '<select data-cf="side">' + opt('', 'Both teams', f.side) + opt('us', sn(S.ownName), f.side) + opt('opp', sn(S.oppName), f.side) + '</select>' +
+    '<select data-cf="half">' + opt(0, 'All halves', f.half) + opt(1, '1st half', f.half) + opt(2, '2nd half', f.half) + '</select>' +
+    '<select data-cf="cat">' + opt('', 'All types of clip', f.cat) + CATS.map(function (c) { return opt(c[0], c[1], f.cat); }).join('') + '</select>' +
+    '<select data-cf="key">' + opt('', 'Every tag', f.key) + Object.keys(keys).map(function (k) { return opt(k, BYKEY[k].l + ' (' + keys[k] + ')', f.key); }).join('') + '</select>' +
+    '<select data-cf="pid">' + opt('', 'Every player', f.pid) + Object.keys(pids).map(function (p) { return opt(p, pno(Number(p)) + ' ' + pname(Number(p)), f.pid); }).join('') + '</select>';
+  if (f.cat === 'ko') { var rc = { short: 0, mid: 0, long: 0, _: 0 }; catAll.forEach(function (c) { rc[c.rng || '_']++; }); h += '<select data-cf="rng">' + opt('', 'Every range', f.rng) + ['short', 'mid', 'long'].map(function (r) { return opt(r, cap1(r) + ' range (' + rc[r] + ')', f.rng); }).join('') + opt('_', 'No range tagged (' + rc._ + ')', f.rng) + '</select>'; }
+  if (f.cat === 'to') { var tc = { _: 0 }; TT_KEYS.forEach(function (k) { tc[k] = 0; }); catAll.forEach(function (c) { tc[c.tt || '_']++; }); h += '<select data-cf="tt">' + opt('', 'Every turnover type', f.tt) + TT_KEYS.map(function (k) { return opt(k, BYKEY[k].l + ' (' + tc[k] + ')', f.tt); }).join('') + opt('_', 'No type tagged (' + tc._ + ')', f.tt) + '</select>'; }
+  h += '</div><div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center"><b>' + inc.length + ' clip' + (inc.length === 1 ? '' : 's') + ' \u00b7 ' + vfmt(tot) + '</b><span style="flex:1"></span>' +
+    '<button class="btn pri" data-vact="playall"' + (inc.length && VID.url ? '' : ' disabled') + '>Play all</button><button class="btn" data-vact="stopall">Stop</button></div></div>';
+  /* clips */
+  if (!list.length) return h + '<div class="panel"><div class="empty">No clips match. Change the filters above.</div></div></div>';
+  h += '<div class="panel"><ul class="log vlog clips">' + list.map(function (c) {
+    var on = ui.vplay === c.id;
+    return '<li class="' + (c.ex ? 'off ' : '') + (on ? 'cur' : '') + '"><span class="t"><input type="checkbox" data-vact="cinc" data-id="' + c.id + '"' + (c.ex ? '' : ' checked') + ' title="Include in exports"><small>' + halfLbl(c.half) + ' ' + c.clock + '</small></span>' +
+      '<span class="w"><span class="tag' + (c.side === 'opp' ? ' o' : '') + '">' + (c.side === 'us' ? 'US' : 'OPP') + '</span><b>' + esc(c.text) + '</b><br><span class="muted">' + esc(c.who) + ' \u00b7 ' + vfmt(c.t0) + ' to ' + vfmt(c.t1) + ' (' + Math.round(c.t1 - c.t0) + ' s)</span>' +
+      '<br><span class="trim"><button class="x ed" data-vact="ctrim" data-id="' + c.id + '" data-w="s" data-d="-1">Start \u22121</button><button class="x ed" data-vact="ctrim" data-id="' + c.id + '" data-w="s" data-d="1">Start +1</button><button class="x ed" data-vact="cnow" data-id="' + c.id + '" data-w="s" title="Start the clip at the current video time">Start = now</button>' +
+      '<button class="x ed" data-vact="ctrim" data-id="' + c.id + '" data-w="e" data-d="-1">End \u22121</button><button class="x ed" data-vact="ctrim" data-id="' + c.id + '" data-w="e" data-d="1">End +1</button><button class="x ed" data-vact="cnow" data-id="' + c.id + '" data-w="e" title="End the clip at the current video time">End = now</button>' +
+      (S.clipEdits && S.clipEdits[c.id] && (S.clipEdits[c.id].ds || S.clipEdits[c.id].de) ? '<button class="x ed" data-vact="creset" data-id="' + c.id + '">Reset</button>' : '') + '</span></span>' +
+      '<span class="acts"><button class="btn" data-vact="cplay" data-id="' + c.id + '"' + (VID.url ? '' : ' disabled') + '>' + (on ? '\u25a0' : '\u25b6') + '</button></span></li>';
+  }).join('') + '</ul></div>';
+  return h + '</div>';
+}
+function vPlayClip(id, queue) {
+  var c = vClipList().filter(function (x) { return x.id === id; })[0]; if (!c || !VID.el || !VID.el.src) return;
+  VID.el.currentTime = c.t0; VID.stop = { end: c.t1, queue: queue || null }; ui.vplay = id; VID.el.play().catch(function () {});
+}
+function vStopClip() { VID.stop = null; ui.vplay = null; if (VID.el) VID.el.pause(); }
+function vNextClip() {
+  var q = VID.stop && VID.stop.queue; VID.stop = null;
+  if (q && q.length) { var nx = q.shift(); vPlayClip(nx, q); }
+  else { ui.vplay = null; VID.el.pause(); }
+  if (ui.tab === 'clips') render();
+}
+setInterval(function () { if (VID.stop && VID.el && VID.el.currentTime >= VID.stop.end - 0.05) vNextClip(); }, 100);
+document.addEventListener('click', function (ev) {
+  var el = ev.target.closest('[data-vact]'); if (!el) return;
+  var a = el.dataset.vact, id = Number(el.dataset.id), v = VID.el;
+  if (a === 'cplay') { if (ui.vplay === id) vStopClip(); else vPlayClip(id, null); render(); }
+  else if (a === 'playall') { var q = vClipsFiltered(vClipList()).filter(function (c) { return !c.ex; }).map(function (c) { return c.id; }); if (q.length) { var f1 = q.shift(); vPlayClip(f1, q); render(); } }
+  else if (a === 'stopall') { vStopClip(); render(); }
+  else if (a === 'cinc') { clipEd(id).x = el.checked ? 0 : 1; save(); render(); }
+  else if (a === 'ctrim') { var ed = clipEd(id), d = Number(el.dataset.d); if (el.dataset.w === 's') ed.ds = Math.round(((ed.ds || 0) + d) * 10) / 10; else ed.de = Math.round(((ed.de || 0) + d) * 10) / 10; save(); render(); }
+  else if (a === 'cnow') { var c = vClipList().filter(function (x) { return x.id === id; })[0]; if (c && v) { var e2 = clipEd(id); if (el.dataset.w === 's') e2.ds = Math.round((v.currentTime - c.b0) * 10) / 10; else e2.de = Math.round((v.currentTime - c.b1) * 10) / 10; save(); render(); } }
+  else if (a === 'creset') { var e3 = clipEd(id); delete e3.ds; delete e3.de; save(); render(); }
+});
+document.addEventListener('change', function (ev) {
+  var el = ev.target.closest && ev.target.closest('[data-csel],[data-cf]'); if (!el) return;
+  if (el.dataset.csel) { var cf = clipCfg(), c = el.dataset.c; cf[c][el.dataset.csel === 'b' ? 0 : 1] = Number(el.value); save(); render(); }
+  else { var f = ui.cf = ui.cf || {}, k = el.dataset.cf; f[k] = k === 'half' ? Number(el.value) : el.value; if (k === 'cat') { f.key = ''; f.rng = ''; f.tt = ''; f.pid = ''; } if (k === 'side') f.pid = ''; render(); }
+});
+/* ===== end Clips ===== */
 /* ===== end Video ===== */
 
 setInterval(function () { var c = document.getElementById('clock'); if (c) c.textContent = fmtClock(elapsed()); }, 250);
