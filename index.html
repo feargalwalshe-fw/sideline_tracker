@@ -1324,8 +1324,9 @@ function reportData() {
   function total_(s) { return s.g * 3 + s.p; }
   var rows = TARGET_DEFS.map(function (r) {
     var k = r[0], v = M.us[k], tv = T[k], met = null;
+    /* At half time, the points and turnovers-lost targets are half of the full-match figure. */
+    if (!final && (k === 'pts' || k === 'tol')) tv = tv / 2;
     if (v != null) { met = r[2] === 'under' ? v < tv : r[2] === 'over' ? v > tv : v >= tv; }
-    if (!final && (k === 'pts' || k === 'tol')) met = null;
     return { k: k, label: r[1], dir: r[2], unit: r[3], target: tv, us: v, opp: M.opp[k], met: met };
   });
   // running score
@@ -1410,7 +1411,7 @@ function reportPages() {
   var tgRows = r.rows.map(function (x) {
     var mk = x.met === null ? '' : x.met ? '<span style="color:#17794a;font-weight:700"> ✓</span>' : '<span style="color:#b3322f;font-weight:700"> ✗</span>';
     var dec = x.k === 'prod', sym = x.dir === 'under' ? '<' : x.dir === 'over' ? '>' : '≥';
-    return '<tr style="border-top:1px solid #cfd7e3"><td style="padding:6px 0;text-align:left">' + x.label.replace(' (points per 10 possessions)', '*') + '</td><td style="text-align:right;color:#566176">' + sym + (dec ? x.target : x.target) + x.unit + '</td><td style="text-align:right;font-weight:700">' + fmtv(x.us, x.unit, dec) + mk + '</td><td style="text-align:right">' + fmtv(x.opp, x.unit, dec) + '</td></tr>';
+    return '<tr style="border-top:1px solid #b8c3d3"><td style="padding:6px 0;text-align:left;font-weight:600">' + x.label.replace(' (points per 10 possessions)', '*') + '</td><td style="text-align:right;color:#0f1626;font-weight:600">' + sym + x.target + x.unit + '</td><td style="text-align:right;font-weight:800">' + fmtv(x.us, x.unit, dec) + mk + '</td><td style="text-align:right;font-weight:600">' + fmtv(x.opp, x.unit, dec) + '</td></tr>';
   }).join('');
   var scRows = r.scorers.slice(0, 7).map(function (s) {
     var w = Math.round(100 * s.pts / Math.max(1, r.scorers[0].pts));
@@ -1429,9 +1430,9 @@ function reportPages() {
   function scol(rows) { return '<div style="flex:1 1 0;min-width:0;display:flex;flex-direction:column"><div style="display:grid;grid-template-columns:1fr 240px 1fr;padding:0 16px 4px;font-size:14px;font-weight:800"><div style="text-align:right;color:' + CU + '">' + own + '</div><div></div><div style="color:' + CO + '">' + opp + '</div></div>' + rows.map(function (x, i) { return x[0] === '__hdr' ? '<div style="margin-top:8px;padding:6px 16px 2px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#566176;border-top:1px solid #cfd7e3">' + x[1] + '</div>' : srow(x[0], x[1], x[2], i); }).join('') + '</div>'; }
   var dashCard = '<div style="' + CARD + ';padding-top:12px;padding-bottom:12px;flex:1 1 auto;display:flex;flex-direction:column"><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px"><div style="font-size:16px;font-weight:700">Match stats</div></div><div style="display:flex;gap:18px;flex:1 1 auto">' + scol(sRows) + '</div></div>';
   var tgtH = '<div style="display:flex;gap:12px;align-items:stretch">' +
-    '<div style="flex:2.3 1 0;min-width:0;' + CARD + '"><div style="font-size:16px;font-weight:700">Team targets' + (tgtN ? ': ' + metN + ' of ' + tgtN + ' met' : '') + '</div><div style="font-size:12px;color:#566176;margin-bottom:6px">' + (r.final ? 'This match against the target.' : 'Half-time position. Points and turnovers are full-match targets, so they are not marked yet.') + '</div>' +
-    '<table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="color:#566176;font-size:11px;text-transform:uppercase;letter-spacing:.05em"><th style="text-align:left;font-weight:600;padding:3px 0">Metric</th><th style="text-align:right;font-weight:600">Target</th><th style="text-align:right;font-weight:600;color:#1c4fd6">' + esc(sn(S.ownName)) + '</th><th style="text-align:right;font-weight:600">' + esc(sn(S.oppName)) + '</th></tr></thead><tbody>' + tgRows + '</tbody></table>' +
-    '<div style="font-size:11px;color:#566176;margin-top:6px">✓ target met ✗ target missed. * Points per 10 team possessions.</div></div>' +
+    '<div style="flex:2.3 1 0;min-width:0;' + CARD + '"><div style="font-size:16px;font-weight:700">Team targets' + (tgtN ? ': ' + metN + ' of ' + tgtN + ' met' : '') + '</div><div style="font-size:12.5px;color:#2d3748;margin-bottom:6px">' + (r.final ? 'This match against the target.' : 'Half-time position. Points and turnovers targets are halved.') + '</div>' +
+    '<table style="width:100%;border-collapse:collapse;font-size:13px;color:#0f1626"><thead><tr style="color:#1f2937;font-size:11px;text-transform:uppercase;letter-spacing:.05em"><th style="text-align:left;font-weight:700;padding:3px 0">Metric</th><th style="text-align:right;font-weight:700">Target</th><th style="text-align:right;font-weight:700;color:#1c4fd6">' + esc(sn(S.ownName)) + '</th><th style="text-align:right;font-weight:700">' + esc(sn(S.oppName)) + '</th></tr></thead><tbody>' + tgRows + '</tbody></table>' +
+    '<div style="font-size:11.5px;color:#2d3748;margin-top:6px">✓ target met ✗ target missed. * Points per 10 team possessions.</div></div>' +
     '<div style="flex:1 1 0;min-width:0;' + CARD + ';display:flex;flex-direction:column;gap:10px"><div><div style="font-size:16px;font-weight:700">Scorers</div><div style="font-size:12px;color:#566176">Shots taken in brackets.</div></div>' + scRows + moreSc +
     (nsList ? '<div style="border-top:1px solid #cfd7e3;padding-top:8px;font-size:12px"><b>Shots, no score:</b> ' + nsList + '</div>' : '') + '</div></div>';
   var tlH = '<div style="' + CARD + ';padding-bottom:12px"><div style="font-size:16px;font-weight:700">How the game unfolded</div><div style="font-size:12px;color:#566176">Running score in points by minute.</div>' +
@@ -1500,7 +1501,7 @@ var TYr = turnoverTypes(), toTypeTbl = TYr.tagged ? '<table style="width:100%;bo
   var tyUs = tyRows.reduce(function (s, x) { return s + x.a; }, 0), tyOpp = tyRows.reduce(function (s, x) { return s + x.b; }, 0);
   var toThirds = [['Own third', 'to_won_own', 'to_lost_own'], ['Middle third', 'to_won_mid', 'to_lost_mid'], ['Opp. third', 'to_won_opp', 'to_lost_opp']];
   var thMax = Math.max.apply(null, [1].concat(toThirds.map(function (x) { return Math.max(R(tt.us[x[2]]), R(tt.us[x[1]])); })));
-  var toH = '<div style="' + CARD + '"><div style="font-size:19px;font-weight:800">Turnovers: ' + (u.toWon > u.toLost ? 'we won more than we lost' : u.toWon < u.toLost ? 'we lost more than we won' : 'won and lost evenly') + '</div><div style="font-size:12.5px;color:#566176;margin:2px 0 12px">We won ' + u.toWon + ' and lost ' + u.toLost + '. ' + opp + ' won ' + o.toWon + ' and lost ' + o.toLost + '.' + (rowOf('tol') && rowOf('tol').met !== null ? (rowOf('tol').met ? ' <b style="color:#17794a">✓ Target: fewer than ' + r.T.tol + ' lost.</b>' : ' <b style="color:#b3322f">✗ Target: fewer than ' + r.T.tol + ' lost.</b>') : '') + '</div>' +
+  var toH = '<div style="' + CARD + '"><div style="font-size:19px;font-weight:800">Turnovers: ' + (u.toWon > u.toLost ? 'we won more than we lost' : u.toWon < u.toLost ? 'we lost more than we won' : 'won and lost evenly') + '</div><div style="font-size:12.5px;color:#566176;margin:2px 0 12px">We won ' + u.toWon + ' and lost ' + u.toLost + '. ' + opp + ' won ' + o.toWon + ' and lost ' + o.toLost + '.' + (rowOf('tol') && rowOf('tol').met !== null ? (rowOf('tol').met ? ' <b style="color:#17794a">✓ Target: fewer than ' + rowOf('tol').target + ' lost.</b>' : ' <b style="color:#b3322f">✗ Target: fewer than ' + rowOf('tol').target + ' lost.</b>') : '') + '</div>' +
     cap('WHERE ON THE PITCH (THIRDS, ' + own.toUpperCase() + ')') + '<div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;margin:6px 0 2px"><span style="color:' + BLUEC + '">Won ' + u.toWon + '</span><span style="color:' + DARKC + '">Lost ' + u.toLost + '</span></div>' +
     bfly(toThirds.map(function (x) { return { l: x[0], a: R(tt.us[x[1]]), an: R(tt.us[x[1]]), b: R(tt.us[x[2]]), bn: R(tt.us[x[2]]) }; }), thMax) +
     '<div style="border-top:1px solid #cfd7e3;margin-top:10px;padding-top:10px;font-size:12px">' + opp + ' scored <b>' + fg(o.src['Turnover']) + '</b> from turnovers won; we scored <b>' + fg(u.src['Turnover']) + '</b>.</div></div>' +
