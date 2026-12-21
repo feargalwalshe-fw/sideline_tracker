@@ -2354,7 +2354,7 @@ function vScript() {
   function cut(c, dest) {
     var vf = '';
     if (o.cap) { var cap = vCapText(c.text + ' - ' + c.who + ' - ' + halfLbl(c.half) + ' ' + c.clock); vf = ' -vf "drawtext=fontfile=\'C\\:/Windows/Fonts/arial.ttf\':text=\'' + cap + '\':fontcolor=white:fontsize=34:box=1:boxcolor=black@0.55:boxborderw=12:x=40:y=h-th-40"'; }
-    return 'ffmpeg -hide_banner -loglevel error -y -ss ' + vNum(c.t0) + ' -i "%VID%" -t ' + vNum(c.t1 - c.t0) + vf + ' ' + enc + ' "' + dest + '"';
+    return 'ffmpeg -nostdin -hide_banner -loglevel error -y -ss ' + vNum(c.t0) + ' -i "%VID%" -t ' + vNum(c.t1 - c.t0) + vf + ' ' + enc + ' "' + dest + '"';
   }
   pl.groups.forEach(function (g, gi) {
     var dir = g.name ? '\\' + g.name : '', lst = '%OUT%\\_tmp\\list' + (gi + 1) + '.txt', segs = [];
@@ -2373,6 +2373,40 @@ function vScript() {
     L.push('');
   });
   L.push('rmdir /s /q "%OUT%\\_tmp" 2>nul', 'echo.', 'echo Done. Clips are in: %OUT%', 'pause');
+  return L.join('\r\n') + '\r\n';
+}
+
+/* The same export as PowerShell commands to paste, for laptops that block downloaded .bat files */
+function vPsText() {
+  var o = vExOpts(), pl = vExPlan(), vname = VID.name || (VID.saved && VID.saved.name) || 'MATCH VIDEO.mp4', L = [], n = 0, total = pl.count, exact = o.q === 'exact' || o.cap;
+  var game = vSafe('Clips ' + S.ownName + ' v ' + S.oppName + ' ' + S.date), doFiles = o.mode !== 'reel', doReel = o.mode !== 'files';
+  var enc = exact ? '-c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 160k -movflags +faststart' : '-c copy -avoid_negative_ts make_zero';
+  function q(t) { return String(t).replace(/`/g, '``').replace(/\$/g, '`$').replace(/"/g, '`"'); }
+  L.push('& {', '$vid = "' + q(vname) + '"', '$out = "' + game + '"',
+    'if (-not (Test-Path -LiteralPath $vid)) { Write-Host "Cannot find $vid. Open PowerShell in the folder that holds the match video."; return }',
+    'if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { Write-Host "ffmpeg was not found. Close this window, open a new PowerShell and try again."; return }',
+    'New-Item -ItemType Directory -Force -Path "$out\\_tmp" | Out-Null');
+  function cut(c, dest) {
+    var vf = '';
+    if (o.cap) { var cap = vCapText(c.text + ' - ' + c.who + ' - ' + halfLbl(c.half) + ' ' + c.clock); vf = ' -vf "drawtext=fontfile=\'C\\:/Windows/Fonts/arial.ttf\':text=\'' + cap + '\':fontcolor=white:fontsize=34:box=1:boxcolor=black@0.55:boxborderw=12:x=40:y=h-th-40"'; }
+    return 'ffmpeg -nostdin -hide_banner -loglevel error -y -ss ' + vNum(c.t0) + ' -i $vid -t ' + vNum(c.t1 - c.t0) + vf + ' ' + enc + ' "' + dest + '"';
+  }
+  pl.groups.forEach(function (g, gi) {
+    var segs = [], lst = '$out\\_tmp\\list' + (gi + 1) + '.txt';
+    if (doFiles && g.name) L.push('New-Item -ItemType Directory -Force -Path "$out\\' + g.name + '" | Out-Null');
+    g.clips.forEach(function (x, i) {
+      n++; L.push('Write-Host "[' + n + '/' + total + '] ' + x.file + '"');
+      var rel = doFiles ? (g.name ? g.name + '/' : '') + x.file + '.mp4' : '_tmp/' + pad2(gi + 1) + '_' + String(i + 1).padStart(3, '0') + '.mp4';
+      L.push(cut(x.c, '$out\\' + rel.replace(/\//g, '\\'))); segs.push(rel);
+    });
+    if (doReel && segs.length) {
+      var rname = vSafe(pl.base + (g.name ? ' - ' + g.name : ''));
+      L.push('Write-Host "Joining ' + segs.length + ' clips: ' + rname + '"', 'Remove-Item -LiteralPath "' + lst + '" -ErrorAction SilentlyContinue');
+      segs.forEach(function (sg) { L.push('Add-Content -LiteralPath "' + lst + '" -Value "file \'../' + sg + '\'" -Encoding ASCII'); });
+      L.push('ffmpeg -nostdin -hide_banner -loglevel error -y -f concat -safe 0 -i "' + lst + '" -c copy "$out\\' + rname + '.mp4"');
+    }
+  });
+  L.push('Remove-Item -Recurse -Force -LiteralPath "$out\\_tmp" -ErrorAction SilentlyContinue', 'Write-Host ""', 'Write-Host "Done. Clips are in the folder: $out"', '}');
   return L.join('\r\n') + '\r\n';
 }
 function vClipsCsv() {
@@ -2397,12 +2431,17 @@ function exportPanel() {
     '<label>Cuts <select data-xf="q">' + op('exact', 'Exact (slower, recommended)', o.q) + op('fast', 'Fast (copies, starts on a keyframe)', o.q) + '</select></label>' +
     '<label><input type="checkbox" data-xf="cap"' + (o.cap ? ' checked' : '') + '> Caption on each clip</label></div>' +
     '<p class="muted" style="margin:8px 0">' + pl.count + ' clip' + (pl.count === 1 ? '' : 's') + (files ? ' as single files' : '') + (files && reels ? ' and ' : '') + (reels ? (o.group === 'none' ? 'one joined reel' : reels + ' joined reel' + (reels === 1 ? '' : 's') + ' (' + pl.groups.map(function (g) { return g.name; }).slice(0, 6).join(', ') + (reels > 6 ? ', ...' : '') + ')') : '') + '. ' + (o.cap ? 'Captions need Exact cuts.' : '') + '</p>' +
-    '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri" data-vact="xscript"' + (pl.count ? '' : ' disabled') + '>Save export script (.bat)</button><button class="btn" data-vact="xcsv">Save clip list (CSV)</button></div>' +
-    '<p class="muted" style="margin:8px 0 0">Save the script into the same folder as the match video, double-click it, and the clips appear in a new folder beside it. It needs ffmpeg installed.</p></div>';
+    '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri" data-vact="xscript"' + (pl.count ? '' : ' disabled') + '>Save export script (.bat)</button><button class="btn" data-vact="xps"' + (pl.count ? '' : ' disabled') + '>Copy PowerShell commands</button><button class="btn" data-vact="xcsv">Save clip list (CSV)</button></div>' + (ui.psOut ? '<p class="muted" style="margin:8px 0 4px">Could not copy automatically. Select all of this text and copy it:</p><textarea readonly rows="6" style="width:100%;font-size:.75rem" onfocus="this.select()">' + esc(ui.psOut) + '</textarea>' : '') +
+    '<p class="muted" style="margin:8px 0 0">Save the script into the same folder as the match video, double-click it, and the clips appear in a new folder beside it. It needs ffmpeg installed. If Windows blocks the file, use Copy PowerShell commands instead: open the folder that holds the video in File Explorer, click its address bar, type powershell, press Enter, then paste and press Enter.</p></div>';
 }
 document.addEventListener('click', function (ev) {
   var el = ev.target.closest('[data-vact]'); if (!el) return; var a = el.dataset.vact;
   if (a === 'xscript') vDownload(vSafe('Export clips ' + S.ownName + ' v ' + S.oppName + ' ' + vBaseTitle()) + '.bat', vScript(), 'application/octet-stream');
+  else if (a === 'xps') {
+    var txt = vPsText(); ui.psOut = '';
+    var fail = function () { ui.psOut = txt; render(); };
+    try { navigator.clipboard.writeText(txt).then(function () { showToast('Copied. Now paste it into PowerShell (right-click, or Ctrl+V) and press Enter.'); render(); }, fail); } catch (e) { fail(); }
+  }
   else if (a === 'xcsv') vDownload(vSafe('Clip list ' + vBaseTitle()) + '.csv', vClipsCsv(), 'text/csv');
 });
 document.addEventListener('change', function (ev) {
