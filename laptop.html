@@ -2087,7 +2087,7 @@ function vEvWho(e) { return e.key === 'sub' || e.pid != null ? (e.pid == null ? 
 function vHelp(which) {
   var t = which === 'video' ? '<p>Play the video to the moment the ball is thrown in, pause, then press Set to current time. Each half is set on its own. Click an event to jump to it, and use Re-sync on an event if the tags drift. The video is played from this computer and never uploaded.</p><p>Keys: Space play/pause, \u2190 \u2192 5 s, Shift \u2190 \u2192 1 s, J L 10 s, comma and full stop change speed.</p>' :
     '<p>A kickout and its range tag are one clip, and so are a turnover and its type. Only kickouts, turnovers and shots make clips. Use the filters to choose clips, then Split by to make one reel per tag, range, type, team or player.</p><p>Export records each clip as it plays, so it takes as long as the clips last. Keep the tab open and in front. Close other programs while it runs for the smoothest result.</p><p>Coach page: the export puts the clips in a _clips folder and writes Coach page.html beside it. If you export again later, press Save coach page and choose that same folder. Coaches double-click it to play them. Share the folder privately only.</p>';
-  return '<details class="exp" style="margin-top:4px"><summary>Help (laptop version 58)</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
+  return '<details class="exp" style="margin-top:4px"><summary>Help (laptop version 59)</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
 }
 function videoView() {
   var halves = [1, 2].concat(S.events.some(function (e) { return e.half === 3; }) ? [3] : []);
@@ -4510,15 +4510,24 @@ async function vAudioInfo() {
   try { v.pause(); if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e2) {}
   VX.ai = info; return info;
 }
+/* Seek and wait until the video really is there (a far jump in a very large file can take a while) */
+async function vSeekExact(t) {
+  var v = VID.el;
+  if (!(Math.abs(v.currentTime - t) < 0.001 && v.readyState >= 3)) {
+    await new Promise(function (res) { var done = false, fin = function () { if (!done) { done = true; v.removeEventListener('seeked', fin); res(); } }; v.addEventListener('seeked', fin); v.currentTime = t; setTimeout(fin, 40000); });
+    var n = 0; while (v.readyState < 3 && n++ < 100) await vWait(50);
+  }
+  return Math.abs(v.currentTime - t) < 1;
+}
 async function vRecordDirect(segs, caps) {
-  var v = VID.el, W = v.videoWidth & ~1, H = v.videoHeight & ~1, FPS = 30, FD = 1e6 / FPS, drops = 0, fail = null;
+  var v = VID.el, W = v.videoWidth & ~1, H = v.videoHeight & ~1, FPS = 30, FD = 1e6 / FPS, drops = 0, fail = null; var st = { calls: 0, lastMt: -1, chunks: 0 };
   var ai = await vAudioInfo();
   var br = vExOpts().qual === 'phone' ? 4000000 : 14000000;
   var target = new Mp4Muxer.ArrayBufferTarget();
   var mo = { target: target, video: { codec: 'avc', width: W, height: H, frameRate: FPS }, fastStart: 'in-memory', firstTimestampBehavior: 'offset' };
   if (ai) mo.audio = { codec: caps.ac, numberOfChannels: ai.ch, sampleRate: ai.sr };
   var muxer = new Mp4Muxer.Muxer(mo);
-  var venc = new VideoEncoder({ output: function (ch, md) { try { muxer.addVideoChunk(ch, md); } catch (e) { fail = e; } }, error: function (e) { fail = e; } });
+  var venc = new VideoEncoder({ output: function (ch, md) { st.chunks++; try { muxer.addVideoChunk(ch, md); } catch (e) { fail = e; } }, error: function (e) { fail = e; } });
   venc.configure({ codec: vCodecFor(W, H), width: W, height: H, bitrate: br, framerate: FPS, avc: { format: 'avc' } });
   var aenc = null, rd = null, stream = null, aAlive = false, aRec = false, aBase = null, acc = 0, aReader = null;
   if (ai) {
@@ -4549,11 +4558,13 @@ async function vRecordDirect(segs, caps) {
     v.pause(); var lastOut = -1, frameN = 0, last = null;
     for (var i = 0; i < segs.length && !VX.cancel && !fail; i++) {
       let s0 = segs[i][0], s1 = segs[i][1], active = true;
-      await vSeekTo(s0); await vWait(120);
+      if (!(await vSeekExact(s0))) throw new Error('the video did not jump to ' + s0.toFixed(1) + ' s (it is at ' + v.currentTime.toFixed(1) + ' s)');
+      await vWait(120);
       aBase = null; aRec = true; lastOut = -1;
       let onFrame = function (now, md) {
         if (!active) return;
-        var mt = md.mediaTime;
+        var mt = md.mediaTime; st.calls++; st.lastMt = mt;
+        try {
         if (mt >= s1) { active = false; return; }
         var out = Math.round(acc + (mt - s0) * 1e6);
         if (out > lastOut && !fail) {
@@ -4564,6 +4575,7 @@ async function vRecordDirect(segs, caps) {
           } else drops++;
           lastOut = out;
         }
+        } catch (e9) { fail = e9; active = false; return; }
         v.requestVideoFrameCallback(onFrame);
       };
       v.requestVideoFrameCallback(onFrame);
@@ -4577,6 +4589,7 @@ async function vRecordDirect(segs, caps) {
     if (fail) throw fail;
     await venc.flush(); if (aenc) await aenc.flush();
     if (fail) throw fail;
+    if (!st.chunks) throw new Error('no video frames were captured (' + st.calls + ' frame callbacks, last time ' + st.lastMt.toFixed(2) + ', wanted ' + segs[0][0].toFixed(1) + ' to ' + segs[0][1].toFixed(1) + ', video at ' + v.currentTime.toFixed(1) + ')');
     muxer.finalize();
     VX.drops = (VX.drops || 0) + drops;
     return new Blob([target.buffer], { type: 'video/mp4' });
@@ -4590,8 +4603,12 @@ async function vRecordDirect(segs, caps) {
 /* Record one clip or reel: direct MP4 when this browser can, otherwise the older recorder. Returns {blob, ext} */
 async function vRecordBest(segs, mime, caps) {
   if (caps && caps.ok && !VX.directOff) {
-    try { var b = await vRecordDirect(segs, caps); if (b || VX.cancel) return { blob: b, ext: '.mp4' }; }
-    catch (e) { if (VX.cancel) return { blob: null, ext: '.mp4' }; VX.directOff = true; VX.note = 'Smooth MP4 recording failed (' + (e && e.message || e) + '), so the older method was used.'; }
+    try { var b = await vRecordDirect(segs, caps); if (b || VX.cancel) { VX.bad = 0; return { blob: b, ext: '.mp4' }; } }
+    catch (e) {
+      if (VX.cancel) return { blob: null, ext: '.mp4' };
+      VX.bad = (VX.bad || 0) + 1; VX.fails = (VX.fails || 0) + 1; if (!VX.note) VX.note = 'Smooth MP4 recording failed on a clip (' + (e && e.message || e) + '), so the older method was used for it.';
+      if (VX.bad >= 3) { VX.directOff = true; VX.note += ' It failed 3 times in a row, so the older method was used for the rest.'; }
+    }
   }
   if (!mime) throw new Error('This browser cannot record the video.');
   var b2 = await vRecord(segs, mime); return { blob: b2, ext: mime.indexOf('mp4') === 0 ? '.mp4' : '.webm' };
@@ -4607,7 +4624,7 @@ async function vSaveBlob(dir, sub, name, blob) {
 }
 async function vBrowserExport() {
   var o = vExOpts(), pl = vExPlan(), mime = vMime(); if (!VID.url || !pl.count) return;
-  VX.caps = null; VX.ai = undefined; VX.directOff = false; VX.drops = 0; VX.note = ''; var caps = await vDirectCaps(); if (!mime && !caps.ok) return;
+  VX.caps = null; VX.ai = undefined; VX.directOff = false; VX.drops = 0; VX.note = ''; VX.bad = 0; VX.fails = 0; var caps = await vDirectCaps(); if (!mime && !caps.ok) return;
   var dir = null, game = vSafe('Clips ' + S.ownName + ' v ' + S.oppName + ' ' + S.date);
   VX.cancel = false; vStopClip(); VID.el.playbackRate = 1;
   try { if (window.showDirectoryPicker) { dir = await window.showDirectoryPicker({ mode: 'readwrite' }); dir = await dir.getDirectoryHandle(game, { create: true }); } } catch (e) { if (e && e.name === 'AbortError') return; dir = null; }
@@ -4629,7 +4646,7 @@ async function vBrowserExport() {
   } catch (e) { err = String(e && e.message || e); }
   if (dir && !err && !VX.cancel) { try { var cd = await vCoachScan(pageDir); await vSaveBlob(pageDir, '', 'Coach page.html', new Blob([vCoachFromData(cd)], { type: 'text/html' })); } catch (e2) { err = 'The clips are saved, but the coach page could not be written (' + (e2 && e2.message || e2) + '). Press Save coach page and choose the folder again.'; } }
   VID.el.pause(); VX.run = false;
-  VX.msg = err ? 'Stopped: ' + err : VX.cancel ? 'Cancelled. Clips already finished are saved.' : 'Done. ' + (dir ? 'Open the folder "' + game + '" you chose and double-click Coach page.html.' : 'The files are in your Downloads folder.') + (VX.note ? ' ' + VX.note : '') + (VX.drops ? ' ' + VX.drops + ' frames were repeated because the laptop was busy.' : '');
+  VX.msg = err ? 'Stopped: ' + err : VX.cancel ? 'Cancelled. Clips already finished are saved.' : 'Done. ' + (dir ? 'Open the folder "' + game + '" you chose and double-click Coach page.html.' : 'The files are in your Downloads folder.') + (VX.note ? ' ' + VX.note + (VX.fails > 1 ? ' (' + VX.fails + ' clips affected.)' : '') : '') + (VX.drops ? ' ' + VX.drops + ' frames were repeated because the laptop was busy.' : '');
   render();
 }
 var VS = { msg: '', run: false };
