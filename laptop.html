@@ -2087,7 +2087,7 @@ function vEvWho(e) { return e.key === 'sub' || e.pid != null ? (e.pid == null ? 
 function vHelp(which) {
   var t = which === 'video' ? '<p>Play the video to the moment the ball is thrown in, pause, then press Set to current time. Each half is set on its own. Click an event to jump to it, and use Re-sync on an event if the tags drift. The video is played from this computer and never uploaded.</p><p>Keys: Space play/pause, \u2190 \u2192 5 s, Shift \u2190 \u2192 1 s, J L 10 s, comma and full stop change speed.</p>' :
     '<p>A kickout and its range tag are one clip, and so are a turnover and its type. Only kickouts, turnovers and shots make clips. Use the filters to choose clips, then Split by to make one reel per tag, range, type, team or player.</p><p>Export records each clip as it plays, so it takes as long as the clips last. Keep the tab open and in front. Close other programs while it runs for the smoothest result.</p><p>Coach page: the export puts the clips in a _clips folder and writes Coach page.html beside it. If you export again later, press Save coach page and choose that same folder. Coaches double-click it to play them. Share the folder privately only.</p>';
-  return '<details class="exp" style="margin-top:4px"><summary>Help (laptop version 61)</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
+  return '<details class="exp" style="margin-top:4px"><summary>Help (laptop version 62)</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
 }
 function videoView() {
   var halves = [1, 2].concat(S.events.some(function (e) { return e.half === 3; }) ? [3] : []);
@@ -4580,7 +4580,12 @@ async function vRecordDirect(segs, caps) {
       };
       v.requestVideoFrameCallback(onFrame);
       await v.play();
-      while (!VX.cancel && !fail && active && !v.ended && v.currentTime < s1 + 0.4) await vWait(30);
+      var tPlay = Date.now(), wl = null; try { if (navigator.wakeLock) wl = await navigator.wakeLock.request('screen'); } catch (e8) {}
+      while (!VX.cancel && !fail && active && !v.ended && v.currentTime < s1 + 0.4) {
+        await vWait(30);
+        if (!st.calls && Date.now() - tPlay > 2500) { active = false; fail = new Error('no video frames were captured (the browser stopped drawing the video; keep this window in front, not covered or minimised)'); }
+      }
+      try { if (wl) wl.release(); } catch (e8) {}
       active = false; aRec = false; v.pause();
       acc += (s1 - s0) * 1e6;
     }
