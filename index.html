@@ -1159,7 +1159,7 @@ function setupView() {
     '<div class="panel"><h2>Game</h2><div class="row"><div class="fld"><label for="desc">Description</label><input type="text" id="desc" data-f="desc" value="' + esc(S.desc) + '" placeholder="e.g. League round 3"></div><div class="fld cfld" style="flex-basis:150px"><label for="date">Date</label><input type="date" id="date" data-f="date" value="' + esc(S.date) + '"></div></div></div>' +
     '<div class="panel"><h2>Teams</h2>' + teamEdit('own', 'Your team', S.ownName, S.ownCols) + teamEdit('opp', 'Opposition', S.oppName, S.oppCols) + '<p class="muted" style="margin:8px 0 0;font-size:.85rem">Jersey is the main colour and Band is the second colour. Pick a Style for hoops, stripes, halves and more.</p></div>' +
     '<div class="panel"><h2>Scoring</h2><label class="chk"><input type="checkbox" id="autoFree" data-f="autoFree"' + (S.autoFree ? ' checked' : '') + '><span>Count Free Scored, Advanced Mark Scored, 45 Scored and Pen Scored in the score.<br><span class="muted">Leave off if you also tap Point (or Goal for a penalty) for those. Goal, Point and Point (2 pts) always count; a 2 pointer adds two points.</span></span></label></div>' +
-    locSetting() + targetsPanel() + squadPanel('us') + panelHtml() + squadPanel('opp') + '</div>';
+    locSetting() + targetsPanel() + xpPanel() + squadPanel('us') + panelHtml() + squadPanel('opp') + '</div>';
 }
 
 function sheetHtml(d) {
@@ -1248,6 +1248,40 @@ function targetsPanel() {
     TARGET_DEFS.map(function (r) {
       return '<div class="fld"><label for="tg-' + r[0] + '">' + r[1] + ' (' + r[2] + (r[3] ? ', %' : '') + ')</label><input type="number" inputmode="decimal" step="any" id="tg-' + r[0] + '" data-f="tg" data-k="' + r[0] + '" value="' + esc(T[r[0]]) + '"></div>';
     }).join('') + '</div><div class="row" style="margin-top:8px"><button class="btn" data-act="resetTargets">Reset to defaults</button></div></div>';
+}
+
+/* Expected points (xP): points a shot is worth on average from where it was taken. Starting values are rough estimates, editable in Setup. */
+var XP_BANDS = [[13, '0 to 13 m'], [20, '13 to 20 m'], [30, '20 to 30 m'], [40, '30 to 40 m'], [50, '40 to 50 m (2 pointer)'], [999, 'Over 50 m (2 pointer)']];
+var XP_ANGLES = ['Straight on', 'Angled', 'Wide'];
+var XP_DEF = { play: [[1.6, 1.3, 0.8], [1.1, 0.9, 0.6], [0.8, 0.65, 0.45], [0.6, 0.5, 0.35], [0.7, 0.55, 0.4], [0.4, 0.3, 0.2]], f45: 0.75, am: 0.8, pen: 2.4 };
+function xpCfg() {
+  var c = S.xp || {}, o = { play: [], f45: XP_DEF.f45, am: XP_DEF.am, pen: XP_DEF.pen };
+  XP_DEF.play.forEach(function (row, i) { o.play.push(row.map(function (v, j) { var u = c.play && c.play[i] && c.play[i][j]; return typeof u === 'number' && isFinite(u) ? u : v; })); });
+  ['f45', 'am', 'pen'].forEach(function (k) { if (typeof c[k] === 'number' && isFinite(c[k])) o[k] = c[k]; });
+  return o;
+}
+function xpShot(e, cfg) {
+  var k = e.key;
+  if (k.indexOf('pen_') === 0) return cfg.pen;
+  if (k.indexOf('fortyfive') === 0) return cfg.f45;
+  if (k.indexOf('am_') === 0) return cfg.am;
+  if (!e.loc) return null;
+  var dx = (e.loc[0] - 0.5) * 90, dy = e.loc[1] * 145, d = Math.sqrt(dx * dx + dy * dy), ang = dy < 0.5 ? 90 : Math.atan2(Math.abs(dx), dy) * 180 / Math.PI, r = 0, c = ang < 20 ? 0 : ang < 45 ? 1 : 2;
+  while (r < XP_BANDS.length - 1 && d >= XP_BANDS[r][0]) r++;
+  return cfg.play[r][c];
+}
+function xpActual(k) { return k === 'goal' || k === 'pen_scored' ? 3 : k === 'point2' ? 2 : (k === 'point' || k === 'am_scored' || k === 'fortyfive') ? 1 : 0; }
+function xpSummary(evs) {
+  var cfg = xpCfg(), xp = 0, act = 0, n = 0;
+  evs.forEach(function (e) { var v = xpShot(e, cfg); if (v == null) return; xp += v; act += xpActual(e.key); n++; });
+  return { xp: xp, act: act, n: n };
+}
+function xpPanel() {
+  var c = xpCfg();
+  var h = '<div class="panel"><h2>Expected points template</h2><p class="muted" style="margin:0 0 8px">Average points a shot is worth from each spot, used on the shot maps in the report. These starting numbers are rough estimates, so change them to suit your level. Distances are from the goal. Free kicks are not included because their spot is not tagged.</p><div style="overflow-x:auto"><table style="border-collapse:collapse"><tr><th style="text-align:left;padding:4px 8px">Shot from play</th>' + XP_ANGLES.map(function (a) { return '<th style="padding:4px 8px">' + a + '</th>'; }).join('') + '</tr>';
+  XP_BANDS.forEach(function (b, i) { h += '<tr><td style="padding:4px 8px">' + b[1] + '</td>' + c.play[i].map(function (v, j) { return '<td style="padding:2px 4px"><input type="number" inputmode="decimal" step="0.05" min="0" max="3" style="width:72px" data-f="xp" data-r="' + i + '" data-c="' + j + '" value="' + v + '"></td>'; }).join('') + '</tr>'; });
+  h += '</table></div><div class="tgrid" style="margin-top:8px">' + [['f45', '45 (points per shot)'], ['am', 'Advanced mark (points per shot)'], ['pen', 'Penalty (points per shot)']].map(function (r) { return '<div class="fld"><label for="xpf-' + r[0] + '">' + r[1] + '</label><input type="number" inputmode="decimal" step="0.05" id="xpf-' + r[0] + '" data-f="xpf" data-k="' + r[0] + '" value="' + c[r[0]] + '"></div>'; }).join('') + '</div><div class="row" style="margin-top:8px"><button class="btn" data-act="resetXp">Reset to defaults</button></div></div>';
+  return h;
 }
 
 function gameMin(e, h1, h2) { return (e.half === 2 ? h1 : e.half === 3 ? h1 + h2 : 0) + e.t / 60000; }
@@ -1735,7 +1769,7 @@ function locPages() {
       else if (TWO_KEYS.indexOf(k) >= 0) inner += mapMarker(e.loc, 'dot', ORG);
       else inner += mapMarker(e.loc, 'dot', WHT, false, '#141b2b');
     });
-    return card(esc(sn(sideName(side))) + ' shots', loc.length + ' of ' + all.length + ' placed', staticPitch(W, inner, top + ' attack'), leg([lgDot(GRN) + 'Goal', lgDot(ORG) + '2 points', lgDot(WHT, '#141b2b') + 'Point', lgX(RED) + 'Miss']));
+    var xs = xpSummary(all); return card(esc(sn(sideName(side))) + ' shots', loc.length + ' of ' + all.length + ' placed' + (xs.n ? ' \u00b7 expected ' + xs.xp.toFixed(1) + ' pts, scored ' + xs.act : ''), staticPitch(W, inner, top + ' attack'), leg([lgDot(GRN) + 'Goal', lgDot(ORG) + '2 points', lgDot(WHT, '#141b2b') + 'Point', lgX(RED) + 'Miss']));
   }
   function koCard(side) {
     /* Every kickout taken by this team, coloured by who won it. */
@@ -1853,6 +1887,7 @@ document.addEventListener('click', function (ev) {
     document.title = [S.ownName + ' v ' + S.oppName, S.date, S.desc, { h1: '1st half', h2: '2nd half' }[ui.repScope]].filter(Boolean).join(' - ').replace(/[\\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
     window.addEventListener('afterprint', restoreTitle); setTimeout(restoreTitle, 300000);
     try { window.print(); } catch (e) { restoreTitle(); } var rh = document.getElementById('rhint'); if (rh) rh.textContent = 'If no print screen opened, use the offline Stats App file to save the PDF.'; return; }
+  else if (a === 'resetXp') { delete S.xp; save(); }
   else if (a === 'resetTargets') { S.targets = JSON.parse(JSON.stringify(DEFAULT_TARGETS)); save(); }
   else if (a === 'showCode') { ui.xout = gameCode(); }
   else if (a === 'saveArchive') { var ar = archiveGames(false), cnt = Object.keys(ar.games).length; if (!cnt) { showToast('No saved games to put in a file yet.'); } else saveFile('Stats App archive ' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(ar)); }
@@ -1886,6 +1921,8 @@ document.addEventListener('change', function (ev) {
   else if (f === 'autoFree') S.autoFree = el.checked;
   else if (f === 'locmode') S.loc = el.value;
   else if (f === 'possmode') S.possMode = el.value;
+  else if (f === 'xp') { var xv = parseFloat(el.value); if (!S.xp) S.xp = {}; if (!S.xp.play) S.xp.play = []; var xr = +el.dataset.r, xc = +el.dataset.c; if (!S.xp.play[xr]) S.xp.play[xr] = []; if (isFinite(xv)) S.xp.play[xr][xc] = xv; else delete S.xp.play[xr][xc]; }
+  else if (f === 'xpf') { var xf = parseFloat(el.value); if (!S.xp) S.xp = {}; if (isFinite(xf)) S.xp[el.dataset.k] = xf; else delete S.xp[el.dataset.k]; }
   else if (f === 'tg') { var tv = parseFloat(el.value); if (!S.targets) S.targets = {}; if (isFinite(tv)) S.targets[el.dataset.k] = tv; else delete S.targets[el.dataset.k]; }
   else if (f === 'pno') { var p = player(i); if (p) { p.no = el.value.trim(); } }
   else if (f === 'pname') { var q = player(i); if (q) { q.name = el.value.trim() || 'Player'; var tt = loadTeams().filter(function (x) { return x.id === S.teamId; })[0]; if (tt && S.sq.us.indexOf(q) >= 0 && tt.panel.some(function (x) { return x.id !== q.id && x.name.toLowerCase() === q.name.toLowerCase() && !S.sq.us.some(function (y) { return y.id === x.id; }); })) showToast(q.name + ' is already in the club panel. Use Add to squad so his stats stay linked.'); } }
