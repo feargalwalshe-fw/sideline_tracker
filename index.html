@@ -1271,7 +1271,9 @@ function xpCfg() {
   ['f45', 'am', 'pen'].forEach(function (k) { if (typeof c[k] === 'number' && isFinite(c[k])) o[k] = c[k]; });
   return o;
 }
-function xpLookup(tbl, loc) {
+function xpLookup(tbl, loc0, side) {
+  /* Locations are placed with our team attacking up the page, so the opposition shoot at the bottom goal. */
+  var loc = side === 'opp' ? [1 - loc0[0], 1 - loc0[1]] : loc0;
   var dx = (loc[0] - 0.5) * 90, dy = loc[1] * 145, d = Math.sqrt(dx * dx + dy * dy), ang = dy < 0.5 ? 90 : Math.atan2(Math.abs(dx), dy) * 180 / Math.PI, r = 0, c = ang < 20 ? 0 : ang < 45 ? 1 : 2;
   while (r < XP_BANDS.length - 1 && d >= XP_BANDS[r][0]) r++;
   return tbl[r][c];
@@ -1286,21 +1288,21 @@ function shotList(side) {
     var sh = j >= 0 ? ev[j] : null; if (sh) used[j] = true;
     var kind = FREE_TAGS.indexOf(t.key) >= 0 ? 'free' : AM_TAGS.indexOf(t.key) >= 0 ? 'am' : F45_TAGS.indexOf(t.key) >= 0 ? 'f45' : 'pen';
     var key = sh ? (t.key === 'free_scored2' && sh.key === 'point' ? 'point2' : sh.key) : t.key;
-    out.push({ id: t.id, kind: kind, loc: t.loc || (sh && sh.loc) || null, key: key, act: Math.max(xpActualKey(t.key), sh ? xpActualKey(sh.key) : 0), tagId: t.id, shotId: sh ? sh.id : null });
+    out.push({ side: side, id: t.id, kind: kind, loc: t.loc || (sh && sh.loc) || null, key: key, act: Math.max(xpActualKey(t.key), sh ? xpActualKey(sh.key) : 0), tagId: t.id, shotId: sh ? sh.id : null });
   });
   var tagShots = {}; out.forEach(function (o) { if (o.shotId) tagShots[o.shotId] = 1; });
   ev.forEach(function (e) {
     if (e.side !== side || SHOT_KEYS.indexOf(e.key) < 0 || tagShots[e.id]) return;
-    out.push({ id: e.id, kind: 'play', loc: e.loc || null, key: e.key, act: xpActualKey(e.key), tagId: null, shotId: e.id });
+    out.push({ side: side, id: e.id, kind: 'play', loc: e.loc || null, key: e.key, act: xpActualKey(e.key), tagId: null, shotId: e.id });
   });
   return out;
 }
 function xpOf(en, cfg) {
   if (en.kind === 'pen') return cfg.pen;
   if (en.kind === 'f45') return cfg.f45;
-  if (en.kind === 'am') return en.loc ? xpLookup(cfg.free, en.loc) : cfg.am;
+  if (en.kind === 'am') return en.loc ? xpLookup(cfg.free, en.loc, en.side) : cfg.am;
   if (!en.loc) return null;
-  return xpLookup(en.kind === 'free' ? cfg.free : cfg.play, en.loc);
+  return xpLookup(en.kind === 'free' ? cfg.free : cfg.play, en.loc, en.side);
 }
 function xpSide(side) {
   var cfg = xpCfg(), xp = 0, act = 0, n = 0;

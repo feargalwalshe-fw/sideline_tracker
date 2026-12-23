@@ -1296,7 +1296,9 @@ function xpCfg() {
   ['f45', 'am', 'pen'].forEach(function (k) { if (typeof c[k] === 'number' && isFinite(c[k])) o[k] = c[k]; });
   return o;
 }
-function xpLookup(tbl, loc) {
+function xpLookup(tbl, loc0, side) {
+  /* Locations are placed with our team attacking up the page, so the opposition shoot at the bottom goal. */
+  var loc = side === 'opp' ? [1 - loc0[0], 1 - loc0[1]] : loc0;
   var dx = (loc[0] - 0.5) * 90, dy = loc[1] * 145, d = Math.sqrt(dx * dx + dy * dy), ang = dy < 0.5 ? 90 : Math.atan2(Math.abs(dx), dy) * 180 / Math.PI, r = 0, c = ang < 20 ? 0 : ang < 45 ? 1 : 2;
   while (r < XP_BANDS.length - 1 && d >= XP_BANDS[r][0]) r++;
   return tbl[r][c];
@@ -1311,21 +1313,21 @@ function shotList(side) {
     var sh = j >= 0 ? ev[j] : null; if (sh) used[j] = true;
     var kind = FREE_TAGS.indexOf(t.key) >= 0 ? 'free' : AM_TAGS.indexOf(t.key) >= 0 ? 'am' : F45_TAGS.indexOf(t.key) >= 0 ? 'f45' : 'pen';
     var key = sh ? (t.key === 'free_scored2' && sh.key === 'point' ? 'point2' : sh.key) : t.key;
-    out.push({ id: t.id, kind: kind, loc: t.loc || (sh && sh.loc) || null, key: key, act: Math.max(xpActualKey(t.key), sh ? xpActualKey(sh.key) : 0), tagId: t.id, shotId: sh ? sh.id : null });
+    out.push({ side: side, id: t.id, kind: kind, loc: t.loc || (sh && sh.loc) || null, key: key, act: Math.max(xpActualKey(t.key), sh ? xpActualKey(sh.key) : 0), tagId: t.id, shotId: sh ? sh.id : null });
   });
   var tagShots = {}; out.forEach(function (o) { if (o.shotId) tagShots[o.shotId] = 1; });
   ev.forEach(function (e) {
     if (e.side !== side || SHOT_KEYS.indexOf(e.key) < 0 || tagShots[e.id]) return;
-    out.push({ id: e.id, kind: 'play', loc: e.loc || null, key: e.key, act: xpActualKey(e.key), tagId: null, shotId: e.id });
+    out.push({ side: side, id: e.id, kind: 'play', loc: e.loc || null, key: e.key, act: xpActualKey(e.key), tagId: null, shotId: e.id });
   });
   return out;
 }
 function xpOf(en, cfg) {
   if (en.kind === 'pen') return cfg.pen;
   if (en.kind === 'f45') return cfg.f45;
-  if (en.kind === 'am') return en.loc ? xpLookup(cfg.free, en.loc) : cfg.am;
+  if (en.kind === 'am') return en.loc ? xpLookup(cfg.free, en.loc, en.side) : cfg.am;
   if (!en.loc) return null;
-  return xpLookup(en.kind === 'free' ? cfg.free : cfg.play, en.loc);
+  return xpLookup(en.kind === 'free' ? cfg.free : cfg.play, en.loc, en.side);
 }
 function xpSide(side) {
   var cfg = xpCfg(), xp = 0, act = 0, n = 0;
@@ -2167,7 +2169,7 @@ function vEvWho(e) { return e.key === 'sub' || e.pid != null ? (e.pid == null ? 
 function vHelp(which) {
   var t = which === 'video' ? '<p>Play the video to the moment the ball is thrown in, pause, then press Set to current time. Each half is set on its own. Click an event to jump to it, and use Re-sync on an event if the tags drift. The video is played from this computer and never uploaded.</p><p>Keys: Space play/pause, \u2190 \u2192 5 s, Shift \u2190 \u2192 1 s, J L 10 s, comma and full stop change speed.</p>' :
     '<p>A kickout and its range tag are one clip, and so are a turnover and its type. Only kickouts, turnovers and shots make clips. Use the filters to choose clips, then Split by to make one reel per tag, range, type, team or player.</p><p>Export records each clip as it plays, so it takes as long as the clips last. Keep the tab open and in front. Close other programs while it runs for the smoothest result.</p><p>Coach page: the export puts the clips in a _clips folder and writes Coach page.html beside it. If you export again later, press Save coach page and choose that same folder. Coaches double-click it to play them. Share the folder privately only.</p>';
-  return '<details class="exp" style="margin-top:4px"><summary>Help (laptop version 68)</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
+  return '<details class="exp" style="margin-top:4px"><summary>Help (laptop version 69)</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
 }
 function videoView() {
   var halves = [1, 2].concat(S.events.some(function (e) { return e.half === 3; }) ? [3] : []);
