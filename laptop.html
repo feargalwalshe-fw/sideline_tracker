@@ -1702,7 +1702,7 @@ function pickerHtml() {
     var ids = pk.ids, id = ids[pk.i]; e = S.events.filter(function (x) { return x.id === id; })[0];
     if (!e) { return ''; }
     cur = e.loc; title = 'Add locations · ' + (pk.i + 1) + ' of ' + ids.length;
-    ctrl = '<div class="row"><button class="btn" data-act="fillBack"' + (pk.i ? '' : ' disabled') + '>Back</button><button class="btn" data-act="fillSkip">Skip</button><button class="btn primary" data-act="fillDone">Done</button></div>';
+    ctrl = '<div class="row"><button class="btn" data-act="lvopen">From video</button><button class="btn" data-act="fillBack"' + (pk.i ? '' : ' disabled') + '>Back</button><button class="btn" data-act="fillSkip">Skip</button><button class="btn primary" data-act="fillDone">Done</button></div>';
   } else { e = S.events.filter(function (x) { return x.id === pk.id; })[0]; if (!e) return ''; cur = e.loc; title = 'Where did this happen?'; ctrl = '<div class="row"><button class="btn" data-act="pickSkip">Skip</button></div>'; }
   var sub = pk.kind === 'draft' ? '' : evDesc(e);
   if (pk.kind === 'draft') ctrl = '<div class="row"><button class="btn" data-act="pickSkip">Cancel</button>' + (cur ? '<button class="btn danger" data-act="pickClear">Clear location</button>' : '') + '</div>';
@@ -1797,7 +1797,7 @@ function locSetting() {
   var n = locMissing().length, tot = S.events.filter(function (e) { return LOC_SET[e.key]; }).length;
   return '<div class="panel"><h2>Pitch locations</h2><p class="muted" style="margin:0 0 8px">Mark where shots, kickouts and turnovers happen. They appear as pitch maps in the match report. The top of the pitch is the goal your team attacks, in both halves.</p>' +
     '<div class="fld"><label for="locmode">When to mark locations</label><select id="locmode" data-f="locmode"><option value="off"' + (S.loc === 'off' ? ' selected' : '') + '>Off</option><option value="live"' + (S.loc === 'live' ? ' selected' : '') + '>While tagging (tap the pitch after each one)</option><option value="later"' + (S.loc === 'later' ? ' selected' : '') + '>After the match (offered at Full time)</option></select></div>' +
-    '<div class="row" style="margin-top:8px"><span class="muted">' + (tot - n) + ' of ' + tot + ' placed.</span>' + (n ? '<button class="btn" data-act="fillStart">Add locations now (' + n + ')</button>' : '') + '</div></div>';
+    '<div class="row" style="margin-top:8px"><span class="muted">' + (tot - n) + ' of ' + tot + ' placed.</span>' + (n ? '<button class="btn" data-act="fillStart">Add locations now (' + n + ')</button><button class="btn primary" data-act="lvopen">Place from match video (' + n + ')</button>' : '') + '</div>' + (n ? '<p class="muted" style="margin:8px 0 0;font-size:.85rem">Place from match video jumps to each event in the match video. Set the throw-in once per half and the pitch once per game, then click where the ball was.</p>' : '') + '</div>';
 }
 /* pitch maps for the report (static colours so they print) */
 function staticPitch(w, inner, topLabel) {
@@ -1950,6 +1950,7 @@ document.addEventListener('click', function (ev) {
   else if (a === 'place') { placeLoc(ev, el); }
   else if (a === 'pickOk') { finishPick(); }
   else if (a === 'pickAll') { ui.pickAll = !ui.pickAll; }
+  else if (a === 'lvopen') { lvOpen(); }
   else if (a === 'pickBg' || a === 'editBg') { return; }
   else if (a === 'closeReport') { closeReport(); return; }
   else if (a === 'printReport') { var oldTitle = document.title, restoreTitle = function () { document.title = oldTitle; window.removeEventListener('afterprint', restoreTitle); };
@@ -2169,7 +2170,7 @@ function vEvWho(e) { return e.key === 'sub' || e.pid != null ? (e.pid == null ? 
 function vHelp(which) {
   var t = which === 'video' ? '<p>Play the video to the moment the ball is thrown in, pause, then press Set to current time. Each half is set on its own. Click an event to jump to it, and use Re-sync on an event if the tags drift. The video is played from this computer and never uploaded.</p><p>Keys: Space play/pause, \u2190 \u2192 5 s, Shift \u2190 \u2192 1 s, J L 10 s, comma and full stop change speed.</p>' :
     '<p>A kickout and its range tag are one clip, and so are a turnover and its type. Only kickouts, turnovers and shots make clips. Use the filters to choose clips, then Split by to make one reel per tag, range, type, team or player.</p><p>Export records each clip as it plays, so it takes as long as the clips last. Keep the tab open and in front. Close other programs while it runs for the smoothest result.</p><p>Coach page: the export puts the clips in a _clips folder and writes Coach page.html beside it. If you export again later, press Save coach page and choose that same folder. Coaches double-click it to play them. Share the folder privately only.</p>';
-  return '<details class="exp" style="margin-top:4px"><summary>Help (laptop version 69)</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
+  return '<details class="exp" style="margin-top:4px"><summary>Help (laptop version 70)</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
 }
 function videoView() {
   var halves = [1, 2].concat(S.events.some(function (e) { return e.half === 3; }) ? [3] : []);
@@ -4818,6 +4819,230 @@ document.addEventListener('click', function (ev) {
 });
 /* ===== end In-browser export ===== */
 /* ===== end Video ===== */
+
+/* ===== Place locations from the match video (laptop and tablet) ===== */
+var LV = { open: false, root: null, el: null, cv: null, mk: null, url: '', name: '', step: 'file', ids: [], i: 0, pt: null, cur: null, warn: '', lm: '20f', rate: 1, loop: true, all: false, zoom: 1, win: [0, 10], vt: 0, timer: null };
+function lvLine(L) { return L === 72.5 ? 'halfway line' : L < 72.5 ? L + ' m line at the left end' : (145 - L) + ' m line at the right end'; }
+var LV_LM = (function () { var a = []; [20, 45, 65, 72.5, 80, 100, 125].forEach(function (L) { [['f', 0, 'Far sideline'], ['n', 90, 'Near sideline']].forEach(function (s) { a.push({ id: L + s[0], L: L, w: s[1], label: s[2] + ' meets the ' + lvLine(L) }); }); }); return a; })();
+var LV_REC = ['20f', '20n', '72.5f', '72.5n', '125f', '125n'];
+function lvCal() { if (!S.vcal) S.vcal = { own1: '', pts: {} }; if (!S.vcal.pts) S.vcal.pts = {}; return S.vcal; }
+function lvSolve(src, dst) {
+  var n = src.length, M = [], r, c, k, i, j;
+  for (r = 0; r < 8; r++) M.push([0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  for (k = 0; k < n; k++) {
+    var x = src[k][0], y = src[k][1], X = dst[k][0], Y = dst[k][1];
+    var rows = [[[x, y, 1, 0, 0, 0, -x * X, -y * X], X], [[0, 0, 0, x, y, 1, -x * Y, -y * Y], Y]];
+    for (var q = 0; q < 2; q++) { var rw = rows[q]; for (i = 0; i < 8; i++) { for (j = 0; j < 8; j++) M[i][j] += rw[0][i] * rw[0][j]; M[i][8] += rw[0][i] * rw[1]; } }
+  }
+  for (c = 0; c < 8; c++) {
+    var p = c; for (r = c + 1; r < 8; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    if (Math.abs(M[p][c]) < 1e-12) return null;
+    var t = M[c]; M[c] = M[p]; M[p] = t;
+    for (r = 0; r < 8; r++) { if (r === c) continue; var f = M[r][c] / M[c][c]; for (k = c; k < 9; k++) M[r][k] -= f * M[c][k]; }
+  }
+  var h = []; for (r = 0; r < 8; r++) h.push(M[r][8] / M[r][r]); h.push(1); return h;
+}
+function lvApply(H, x, y) { var w = H[6] * x + H[7] * y + 1; return [(H[0] * x + H[1] * y + H[2]) / w, (H[3] * x + H[4] * y + H[5]) / w]; }
+function lvFit() {
+  var c = lvCal(), src = [], dst = [];
+  LV_LM.forEach(function (lm) { var p = c.pts[lm.id]; if (p) { src.push(p); dst.push([lm.L / 145, lm.w / 90]); } });
+  if (src.length < 4) return null;
+  var Hi = lvSolve(src, dst), Hp = lvSolve(dst, src); if (!Hi || !Hp) return null;
+  var err = 0; src.forEach(function (p, k) { var q = lvApply(Hi, p[0], p[1]), dx = (q[0] - dst[k][0]) * 145, dy = (q[1] - dst[k][1]) * 90; err = Math.max(err, Math.sqrt(dx * dx + dy * dy)); });
+  return { Hi: Hi, Hp: Hp, err: err, n: src.length };
+}
+function lvCalOk() { var c = lvCal(); return !!(lvFit() && c.own1); }
+/* pitch spot (L metres from the left goal of the video, w metres from the far sideline) to the map position, with our team attacking up the page */
+function lvToLoc(L, w, half) {
+  var right = (lvCal().own1 === 'right') !== (half === 2), y = right ? (145 - L) / 145 : L / 145, x = right ? w / 90 : 1 - w / 90;
+  function cl(v) { return Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000; }
+  return [cl(x), cl(y)];
+}
+function lvTimeOf(e) {
+  var a = S.vsync && S.vsync[e.half]; if (!a || !a.length) return null;
+  var best = null; a.forEach(function (x) { if (x.t <= e.t && (!best || x.t >= best.t)) best = x; });
+  if (!best) best = a.slice().sort(function (p, q) { return p.t - q.t; })[0];
+  return best.v + (e.t - best.t) / 1000;
+}
+function lvEv(id) { return S.events.filter(function (x) { return x.id === id; })[0]; }
+function lvNeedSync() { var h = {}; LV.ids.forEach(function (id) { var e = lvEv(id); if (e && !(S.vsync && S.vsync[e.half] && S.vsync[e.half].length)) h[e.half] = 1; }); return Object.keys(h).map(Number).sort(); }
+function lvFmt(s) { if (s == null || isNaN(s)) return '0:00'; s = Math.max(0, s); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = Math.floor(s % 60); return (h ? h + ':' + (m < 10 ? '0' : '') + m : m) + ':' + (x < 10 ? '0' : '') + x; }
+function lvBuild() {
+  if (LV.root) return;
+  var st = document.createElement('style');
+  st.textContent = '#lvroot{position:fixed;inset:0;z-index:100;background:#0b1020;color:#e8edf7;display:none;flex-direction:column;font:15px/1.35 system-ui,Segoe UI,Roboto,sans-serif}' +
+    '#lvroot .lv-top{display:flex;gap:10px;align-items:center;padding:8px 12px;background:#121a2e;border-bottom:1px solid #2c3850}' +
+    '#lvroot .lv-body{flex:1;min-height:0;display:flex}#lvroot .lv-left{flex:1;min-width:0;display:flex;flex-direction:column}' +
+    '#lvroot .lv-vwrap{flex:1;min-height:0;overflow:auto;background:#000}#lvroot .lv-vbox{position:relative;line-height:0}' +
+    '#lvroot .lv-video{width:100%;display:block}#lvroot .lv-cv{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}' +
+    '#lvroot .lv-mk{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:3px solid #ff2d3d;background:rgba(255,255,255,.55);box-shadow:0 0 0 2px rgba(0,0,0,.5);pointer-events:none;display:none}' +
+    '#lvroot .lv-tr{padding:8px 10px;background:#121a2e;border-top:1px solid #2c3850}#lvroot .lv-trrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:3px 0}' +
+    '#lvroot .lv-side{width:340px;max-width:42%;overflow:auto;padding:12px;background:#121a2e;border-left:1px solid #2c3850}' +
+    '#lvroot .lvb{font:inherit;padding:8px 11px;border-radius:8px;border:1px solid #2c3850;background:#18213a;color:#e8edf7;cursor:pointer}#lvroot .lvb.pri{background:#1c4fd6;border-color:#1c4fd6}#lvroot .lvb.on{background:#1c4fd6}#lvroot .lvb[disabled]{opacity:.45;cursor:default}' +
+    '#lvroot select{font:inherit;padding:6px;border-radius:8px;border:1px solid #2c3850;background:#18213a;color:#e8edf7}#lvroot input[type=range]{flex:1;min-width:120px}' +
+    '#lvroot h3{margin:0 0 6px}#lvroot .lvm{color:#93a0b8;font-size:.9rem;margin:0 0 8px}#lvroot .lvr{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;cursor:pointer;border:1px solid transparent}#lvroot .lvr.act{background:#1c4fd6}#lvroot .lvr.done{color:#7be39a}' +
+    '@media(max-width:800px){#lvroot .lv-body{flex-direction:column}#lvroot .lv-side{width:auto;max-width:none;max-height:46%;border-left:0;border-top:1px solid #2c3850}}';
+  document.head.appendChild(st);
+  var root = document.createElement('div'); root.id = 'lvroot';
+  root.innerHTML = '<div class="lv-top"><b id="lv-title">Place locations from video</b><span style="flex:1"></span><button class="lvb" data-lv="close">Close</button></div><div class="lv-body"><div class="lv-left"><div class="lv-vwrap" id="lv-vwrap"><div class="lv-vbox" id="lv-vbox"></div></div><div class="lv-tr" id="lv-tr"></div></div><div class="lv-side" id="lv-side"></div></div><input type="file" id="lv-file" accept="video/*,.mkv" style="display:none">';
+  document.body.appendChild(root); LV.root = root;
+  var el = document.createElement('video'); el.className = 'lv-video'; el.playsInline = true; el.setAttribute('playsinline', ''); el.preload = 'auto'; LV.el = el;
+  var box = root.querySelector('#lv-vbox'); box.appendChild(el);
+  var cv = document.createElement('canvas'); cv.className = 'lv-cv'; box.appendChild(cv); LV.cv = cv;
+  var mk = document.createElement('div'); mk.className = 'lv-mk'; box.appendChild(mk); LV.mk = mk;
+  box.addEventListener('click', lvVideoClick);
+  root.addEventListener('click', lvClick);
+  root.addEventListener('input', lvInput); root.addEventListener('change', lvInput);
+  el.addEventListener('loadedmetadata', function () { lvRenderTr(); lvDraw(); });
+  el.addEventListener('seeked', function () { lvDraw(); });
+  window.addEventListener('resize', function () { if (LV.open) lvDraw(); });
+}
+function lvOpen() {
+  var ids = locMissing().map(function (e) { return e.id; });
+  if (!ids.length) { showToast('Every shot, kickout and turnover already has a location.'); return; }
+  lvBuild(); ui.pick = null;
+  LV.ids = ids; LV.i = 0; LV.open = true; LV.pt = null; LV.cur = null; LV.warn = ''; LV.root.style.display = 'flex';
+  try { if (typeof VID !== 'undefined' && VID.el) VID.el.pause(); } catch (e) {}
+  var url = LV.url || (typeof VID !== 'undefined' && VID.url) || '';
+  if (url && LV.el.getAttribute('data-u') !== url) { LV.el.src = url; LV.el.setAttribute('data-u', url); if (!LV.name && typeof VID !== 'undefined') LV.name = VID.name; }
+  clearInterval(LV.timer); LV.timer = setInterval(lvTick, 150);
+  lvGoto(lvAuto());
+}
+function lvClose() { LV.open = false; clearInterval(LV.timer); if (LV.el) LV.el.pause(); if (LV.root) LV.root.style.display = 'none'; render(); }
+function lvAuto() { if (!LV.el.getAttribute('data-u')) return 'file'; if (lvNeedSync().length) return 'sync'; if (!lvCalOk()) return 'calib'; return 'place'; }
+function lvGoto(step) {
+  LV.step = step; LV.warn = '';
+  if (step === 'place') {
+    while (LV.i < LV.ids.length && !lvEv(LV.ids[LV.i])) LV.i++;
+    if (LV.i >= LV.ids.length) { showToast('All done. Every event now has a location.'); lvClose(); return; }
+    var e = lvEv(LV.ids[LV.i]), vt = lvTimeOf(e); LV.vt = vt == null ? 0 : vt; LV.win = [Math.max(0, LV.vt - 8), LV.vt + 4]; LV.pt = null; LV.cur = null;
+    try { LV.el.currentTime = LV.win[0]; LV.el.playbackRate = LV.rate; LV.el.play().catch(function () {}); } catch (e2) {}
+  }
+  lvRenderTr(); lvRenderSide(); lvMark(); lvDraw();
+}
+function lvLoadFile(f) {
+  if (!f) return; if (LV.url) { try { URL.revokeObjectURL(LV.url); } catch (e) {} }
+  LV.url = URL.createObjectURL(f); LV.name = f.name; LV.el.src = LV.url; LV.el.setAttribute('data-u', LV.url);
+  lvGoto(lvAuto());
+}
+function lvRenderTr() {
+  var place = LV.step === 'place', d = LV.el && LV.el.duration, mn = place ? LV.win[0] : 0, mx = place ? LV.win[1] : (d && isFinite(d) ? d : 1);
+  function b(dd, t) { return '<button class="lvb" data-lv="seek" data-d="' + dd + '">' + t + '</button>'; }
+  LV.root.querySelector('#lv-tr').innerHTML = '<div class="lv-trrow"><button class="lvb pri" data-lv="play">Play / pause</button>' + (place ? '' : b(-10, '\u221210 s')) + b(-5, '\u22125 s') + b(-1, '\u22121 s') + b(-0.1, '\u22120.1') + b(0.1, '+0.1') + b(1, '+1 s') + b(5, '+5 s') + (place ? '' : b(10, '+10 s')) +
+    '<label>Speed <select id="lv-rate">' + [0.25, 0.5, 1, 2].map(function (r) { return '<option value="' + r + '"' + (LV.rate === r ? ' selected' : '') + '>' + r + 'x</option>'; }).join('') + '</select></label>' +
+    '<span>Zoom ' + [1, 2, 3].map(function (z) { return '<button class="lvb' + (LV.zoom === z ? ' on' : '') + '" data-lv="zoom" data-z="' + z + '">' + z + 'x</button>'; }).join(' ') + '</span></div>' +
+    '<div class="lv-trrow"><input type="range" id="lv-sl" min="' + mn + '" max="' + mx + '" step="0.04" value="' + (LV.el ? LV.el.currentTime : 0) + '"><span id="lv-tm" class="lvm" style="margin:0"></span></div>';
+  LV.root.querySelector('#lv-vbox').style.width = (LV.zoom * 100) + '%';
+}
+function lvTick() {
+  if (!LV.open) return;
+  var el = LV.el, sl = LV.root.querySelector('#lv-sl'), tm = LV.root.querySelector('#lv-tm');
+  if (LV.step === 'place' && LV.loop && !el.paused && el.currentTime > LV.win[1]) el.currentTime = LV.win[0];
+  if (sl && document.activeElement !== sl) sl.value = el.currentTime;
+  if (tm) tm.textContent = lvFmt(el.currentTime) + (LV.step === 'place' ? '  (tag at ' + lvFmt(LV.vt) + ')' : ' / ' + lvFmt(el.duration));
+}
+function lvOthers(skipId) {
+  var o = ''; if (!LV.all) return o;
+  S.events.forEach(function (x) { if (!x.loc || x.id === skipId) return; o += markHtml(x.loc, 'oth ' + (LOC_SCORED.indexOf(x.key) >= 0 ? 'g' : LOC_SHOT.indexOf(x.key) >= 0 ? 'r' : x.side === 'us' ? 'b' : 'd')); });
+  return o;
+}
+function lvRenderSide() {
+  var side = LV.root.querySelector('#lv-side'), h = '', c = lvCal(), title = '';
+  if (LV.step === 'file') {
+    title = 'Step 1: choose the match video';
+    h = '<p class="lvm">Choose the full match video. It stays on this device. ' + LV.ids.length + ' events need a location.</p><button class="lvb pri" data-lv="pick">Choose video</button>';
+  } else if (LV.step === 'sync') {
+    title = 'Step 2: throw-in points';
+    var hs = lvNeedSync();
+    h = '<p class="lvm">Play the video to the moment the ball is thrown in, pause on that frame, then press Set. Do this for each half listed.</p>';
+    hs.forEach(function (hf) { var a = S.vsync && S.vsync[hf]; h += '<div class="lvr"><span style="flex:1"><b>' + (hf === 3 ? 'Extra time' : hf === 1 ? '1st half' : '2nd half') + '</b> ' + (a && a.length ? '<span class="lvm">set at ' + lvFmt(a[0].v) + '</span>' : '') + '</span><button class="lvb pri" data-lv="setsync" data-h="' + hf + '">Set to current time</button></div>'; });
+    h += '<div style="margin-top:10px"><button class="lvb pri" data-lv="syncnext">Next</button></div>';
+  } else if (LV.step === 'calib') {
+    title = 'Step 3: set up the pitch (once per game)';
+    var fit = lvFit(), done = LV_REC.concat(LV_LM.map(function (x) { return x.id; })).filter(function (id, i, arr) { return arr.indexOf(id) === i; });
+    h = '<p class="lvm">Pause on a frame where the lines are clear. Pick a spot below, then click exactly there on the video. Use Zoom for accuracy. The far sideline is the one away from the camera.</p>' +
+      '<div class="lvm"><b>' + esc(sn(S.ownName)) + '</b> attack the goal on the <label><input type="radio" name="lvown" data-lv="own" value="left"' + (c.own1 === 'left' ? ' checked' : '') + '> left</label> <label><input type="radio" name="lvown" data-lv="own" value="right"' + (c.own1 === 'right' ? ' checked' : '') + '> right</label> of the video in the 1st half.</div>';
+    function row(lm) { var ok = !!c.pts[lm.id]; return '<div class="lvr' + (LV.lm === lm.id ? ' act' : ok ? ' done' : '') + '" data-lv="lm" data-id="' + lm.id + '"><span>' + (ok ? '\u2713' : '\u25cb') + '</span><span style="flex:1">' + esc(lm.label) + '</span></div>'; }
+    h += '<h3>Landmarks</h3>' + LV_LM.filter(function (x) { return LV_REC.indexOf(x.id) >= 0; }).sort(function (a, b) { return LV_REC.indexOf(a.id) - LV_REC.indexOf(b.id); }).map(row).join('') +
+      '<details style="margin-top:6px"' + (LV_LM.some(function (x) { return LV_REC.indexOf(x.id) < 0 && c.pts[x.id]; }) ? ' open' : '') + '><summary class="lvm" style="cursor:pointer">More landmarks (optional, improves accuracy)</summary>' + LV_LM.filter(function (x) { return LV_REC.indexOf(x.id) < 0; }).map(row).join('') + '</details>';
+    h += '<p class="lvm" style="margin-top:8px">' + (fit ? 'Pitch lines are drawn in yellow. They should sit on the real lines. Biggest miss on your points: about ' + fit.err.toFixed(1) + ' m' + (fit.err > 3 ? ' (high, redo the points that look off)' : '') + '.' : 'Set at least 4 landmarks.') + '</p>' +
+      '<div class="lvr" style="gap:6px;padding:0"><button class="lvb" data-lv="clearcal">Clear points</button><button class="lvb pri" data-lv="start"' + (lvCalOk() ? '' : ' disabled') + '>Start placing</button></div>';
+  } else if (LV.step === 'place') {
+    var e = lvEv(LV.ids[LV.i]); if (!e) return;
+    title = 'Place ' + (LV.i + 1) + ' of ' + LV.ids.length;
+    h = '<div style="font-weight:700;margin-bottom:4px">' + esc(evDesc(e)) + '</div><p class="lvm">The video loops around this moment. Pause on the instant of the ' + (OWN_KO.indexOf(e.key) >= 0 || OPP_KO.indexOf(e.key) >= 0 ? 'ball being won' : LOC_SHOT.indexOf(e.key) >= 0 ? 'shot' : 'turnover') + ', then click the ball or the player on the video.</p>' +
+      '<div class="pk-pitch" style="width:220px;margin:0 auto 8px">' + fieldSvg() + lvOthers(e.id) + markHtml(LV.cur, 'cur' + (LV.cur ? ' pop' : '')) + '<span class="pk-end top">' + esc(S.ownName) + ' attack \u2191</span></div>' +
+      (LV.warn ? '<p class="lvm" style="color:#ff9aa2">' + esc(LV.warn) + '</p>' : '') +
+      '<div class="lvr" style="gap:6px;padding:0;flex-wrap:wrap"><button class="lvb pri" data-lv="confirm"' + (LV.cur ? '' : ' disabled') + '>Confirm</button><button class="lvb" data-lv="back"' + (LV.i ? '' : ' disabled') + '>Back</button><button class="lvb" data-lv="skip">Skip</button><button class="lvb' + (LV.all ? ' on' : '') + '" data-lv="all">' + (LV.all ? 'Hide all mapped' : 'Show all mapped') + '</button></div>' +
+      '<div class="lvr" style="gap:10px;padding:8px 0 0;flex-wrap:wrap"><label><input type="checkbox" id="lv-loop"' + (LV.loop ? ' checked' : '') + '> Loop this moment</label><button class="lvb" data-lv="jump">Jump to tag time</button></div>' +
+      '<div class="lvr" style="gap:6px;padding:8px 0 0;flex-wrap:wrap"><button class="lvb" data-lv="recal">Check pitch set-up</button><button class="lvb" data-lv="done">Finish</button></div>';
+  }
+  LV.root.querySelector('#lv-title').textContent = title || 'Place locations from video';
+  side.innerHTML = (LV.err ? '<p class="lvm" style="color:#ff9aa2">' + esc(LV.err) + '</p>' : '') + h;
+}
+function lvMark() {
+  var mk = LV.mk; if (!mk) return;
+  if (LV.step === 'place' && LV.pt) { mk.style.display = 'block'; mk.style.left = (LV.pt[0] * 100) + '%'; mk.style.top = (LV.pt[1] * 100) + '%'; } else mk.style.display = 'none';
+}
+function lvDraw() {
+  var cv = LV.cv; if (!cv || !LV.open) return; var box = cv.parentNode, w = box.clientWidth, h = box.clientHeight; if (!w || !h) return;
+  var dpr = window.devicePixelRatio || 1; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  var g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  var fit = lvFit();
+  if (fit) {
+    function P(L, wv) { var q = lvApply(fit.Hp, L / 145, wv / 90); return [q[0] * w, q[1] * h]; }
+    g.strokeStyle = 'rgba(255,225,0,.85)'; g.lineWidth = 1.5; g.beginPath();
+    function seg(a, b) { var p = P(a[0], a[1]), q = P(b[0], b[1]); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); }
+    seg([0, 0], [145, 0]); seg([0, 90], [145, 90]); seg([0, 0], [0, 90]); seg([145, 0], [145, 90]);
+    [13, 20, 45, 65, 72.5, 80, 100, 125, 132].forEach(function (L) { seg([L, 0], [L, 90]); });
+    g.stroke();
+  }
+  var c = lvCal();
+  LV_LM.forEach(function (lm) { var p = c.pts[lm.id]; if (!p) return; g.fillStyle = LV.lm === lm.id && LV.step === 'calib' ? '#ff2d3d' : '#00e5ff'; g.beginPath(); g.arc(p[0] * w, p[1] * h, 5, 0, 6.2832); g.fill(); g.strokeStyle = '#000'; g.lineWidth = 1; g.stroke(); });
+}
+function lvVideoClick(ev) {
+  if (!LV.el || !LV.el.videoWidth) return;
+  var r = LV.el.getBoundingClientRect(), u = (ev.clientX - r.left) / r.width, v = (ev.clientY - r.top) / r.height;
+  if (u < 0 || u > 1 || v < 0 || v > 1) return;
+  if (LV.step === 'calib') {
+    LV.el.pause(); var c = lvCal(); c.pts[LV.lm] = [Math.round(u * 10000) / 10000, Math.round(v * 10000) / 10000]; save();
+    var nx = LV_REC.concat(LV_LM.map(function (x) { return x.id; })).filter(function (id) { return !c.pts[id]; })[0]; if (nx) LV.lm = nx;
+    lvRenderSide(); lvDraw();
+  } else if (LV.step === 'place') {
+    var fit = lvFit(), e = lvEv(LV.ids[LV.i]); if (!fit || !e) return;
+    LV.el.pause(); var q = lvApply(fit.Hi, u, v), L = q[0] * 145, wv = q[1] * 90;
+    if (L < -6 || L > 151 || wv < -6 || wv > 96) { LV.warn = 'That spot is outside the pitch. Click again, or check the pitch set-up.'; LV.pt = null; LV.cur = null; }
+    else { LV.warn = ''; LV.pt = [u, v]; LV.cur = lvToLoc(L, wv, e.half); }
+    lvMark(); lvRenderSide();
+  }
+}
+function lvInput(ev) {
+  var t = ev.target; if (!t) return;
+  if (t.id === 'lv-sl') { try { LV.el.currentTime = Number(t.value); } catch (e) {} }
+  else if (t.id === 'lv-rate') { LV.rate = Number(t.value); LV.el.playbackRate = LV.rate; }
+  else if (t.id === 'lv-loop') { LV.loop = t.checked; }
+  else if (t.id === 'lv-file') { lvLoadFile(t.files && t.files[0]); t.value = ''; }
+  else if (t.dataset && t.dataset.lv === 'own' && ev.type === 'change') { lvCal().own1 = t.value; save(); lvRenderSide(); }
+}
+function lvClick(ev) {
+  var t = ev.target.closest('[data-lv]'); if (!t || t.tagName === 'INPUT') return; var a = t.dataset.lv, el = LV.el;
+  if (a === 'close' || a === 'done') lvClose();
+  else if (a === 'pick') LV.root.querySelector('#lv-file').click();
+  else if (a === 'play') { if (el.paused) el.play().catch(function () {}); else el.pause(); }
+  else if (a === 'seek') { el.currentTime = Math.max(0, el.currentTime + Number(t.dataset.d)); if (Math.abs(Number(t.dataset.d)) < 1) el.pause(); }
+  else if (a === 'zoom') { LV.zoom = Number(t.dataset.z); lvRenderTr(); lvDraw(); }
+  else if (a === 'setsync') { var hf = Number(t.dataset.h), an = (S.vsync && S.vsync[hf] || []).filter(function (x) { return x.t !== 0; }); if (!S.vsync) S.vsync = {}; S.vsync[hf] = [{ t: 0, v: Math.round(el.currentTime * 100) / 100 }].concat(an); save(); lvRenderSide(); }
+  else if (a === 'syncnext') { if (lvNeedSync().length) { LV.err = 'Set every half listed first.'; lvRenderSide(); } else { LV.err = ''; lvGoto(lvAuto()); } }
+  else if (a === 'lm') { LV.lm = t.dataset.id; lvRenderSide(); lvDraw(); }
+  else if (a === 'clearcal') { var c = lvCal(); c.pts = {}; LV.lm = '20f'; save(); lvRenderSide(); lvDraw(); }
+  else if (a === 'start') { if (lvCalOk()) lvGoto('place'); }
+  else if (a === 'recal') { lvGoto('calib'); }
+  else if (a === 'confirm') { var e = lvEv(LV.ids[LV.i]); if (e && LV.cur) { e.loc = LV.cur; save(); LV.i++; lvGoto('place'); } }
+  else if (a === 'skip') { LV.i++; lvGoto('place'); }
+  else if (a === 'back') { if (LV.i) { LV.i--; lvGoto('place'); } }
+  else if (a === 'all') { LV.all = !LV.all; lvRenderSide(); }
+  else if (a === 'jump') { el.currentTime = LV.vt; el.pause(); }
+}
 
 setInterval(function () { var c = document.getElementById('clock'); if (c) c.textContent = fmtClock(elapsed()); }, 250);
 render();
