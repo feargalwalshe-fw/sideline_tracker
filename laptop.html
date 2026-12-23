@@ -2170,7 +2170,7 @@ function vEvWho(e) { return e.key === 'sub' || e.pid != null ? (e.pid == null ? 
 function vHelp(which) {
   var t = which === 'video' ? '<p>Play the video to the moment the ball is thrown in, pause, then press Set to current time. Each half is set on its own. Click an event to jump to it, and use Re-sync on an event if the tags drift. The video is played from this computer and never uploaded.</p><p>Keys: Space play/pause, \u2190 \u2192 5 s, Shift \u2190 \u2192 1 s, J L 10 s, comma and full stop change speed.</p>' :
     '<p>A kickout and its range tag are one clip, and so are a turnover and its type. Only kickouts, turnovers and shots make clips. Use the filters to choose clips, then Split by to make one reel per tag, range, type, team or player.</p><p>Export records each clip as it plays, so it takes as long as the clips last. Keep the tab open and in front. Close other programs while it runs for the smoothest result.</p><p>Coach page: the export puts the clips in a _clips folder and writes Coach page.html beside it. If you export again later, press Save coach page and choose that same folder. Coaches double-click it to play them. Share the folder privately only.</p>';
-  return '<details class="exp" style="margin-top:4px"><summary>Help (laptop version 70)</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
+  return '<details class="exp" style="margin-top:4px"><summary>Help (laptop version 71)</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
 }
 function videoView() {
   var halves = [1, 2].concat(S.events.some(function (e) { return e.half === 3; }) ? [3] : []);
@@ -4823,8 +4823,15 @@ document.addEventListener('click', function (ev) {
 /* ===== Place locations from the match video (laptop and tablet) ===== */
 var LV = { open: false, root: null, el: null, cv: null, mk: null, url: '', name: '', step: 'file', ids: [], i: 0, pt: null, cur: null, warn: '', lm: '20f', rate: 1, loop: true, all: false, zoom: 1, win: [0, 10], vt: 0, timer: null };
 function lvLine(L) { return L === 72.5 ? 'halfway line' : L < 72.5 ? L + ' m line at the left end' : (145 - L) + ' m line at the right end'; }
-var LV_LM = (function () { var a = []; [20, 45, 65, 72.5, 80, 100, 125].forEach(function (L) { [['f', 0, 'Far sideline'], ['n', 90, 'Near sideline']].forEach(function (s) { a.push({ id: L + s[0], L: L, w: s[1], label: s[2] + ' meets the ' + lvLine(L) }); }); }); return a; })();
-var LV_REC = ['20f', '20n', '72.5f', '72.5n', '125f', '125n'];
+var LV_LM = (function () {
+  var a = [];
+  [20, 45, 65, 72.5, 80, 100, 125].forEach(function (L) { [['f', 0, 'Far sideline'], ['n', 90, 'Near sideline']].forEach(function (s) { a.push({ id: L + s[0], L: L, w: s[1], label: s[2] + ' meets the ' + lvLine(L), grp: s[0] === 'f' ? 'far' : 'near' }); }); });
+  [[13, 'left'], [132, 'right']].forEach(function (r) { [['f', 35.5, 'far'], ['n', 54.5, 'near']].forEach(function (c) { a.push({ id: 'R' + r[0] + c[0], L: r[0], w: c[1], label: 'Large rectangle front corner (' + c[2] + ' side), ' + r[1] + ' end', grp: 'rect' }); }); });
+  [[0, 'left'], [145, 'right']].forEach(function (r) { [['f', 35.5, 'far'], ['n', 54.5, 'near']].forEach(function (c) { a.push({ id: 'E' + r[0] + c[0], L: r[0], w: c[1], label: 'Large rectangle corner on the end line (' + c[2] + ' side), ' + r[1] + ' end', grp: 'rect' }); }); });
+  [[4.5, 'left'], [140.5, 'right']].forEach(function (r) { [['f', 38, 'far'], ['n', 52, 'near']].forEach(function (c) { a.push({ id: 'S' + r[0] + c[0], L: r[0], w: c[1], label: 'Small rectangle front corner (' + c[2] + ' side), ' + r[1] + ' end', grp: 'rect' }); }); });
+  return a;
+})();
+var LV_REC = ['20f', '72.5f', '125f', 'R13f', 'R13n', 'R132f', 'R132n'];
 function lvCal() { if (!S.vcal) S.vcal = { own1: '', pts: {} }; if (!S.vcal.pts) S.vcal.pts = {}; return S.vcal; }
 function lvSolve(src, dst) {
   var n = src.length, M = [], r, c, k, i, j;
@@ -4847,6 +4854,8 @@ function lvFit() {
   var c = lvCal(), src = [], dst = [];
   LV_LM.forEach(function (lm) { var p = c.pts[lm.id]; if (p) { src.push(p); dst.push([lm.L / 145, lm.w / 90]); } });
   if (src.length < 4) return null;
+  var ws = {}, Ls = {}; dst.forEach(function (d) { ws[d[1].toFixed(3)] = 1; Ls[d[0].toFixed(3)] = 1; });
+  if (Object.keys(ws).length < 2 || Object.keys(Ls).length < 2) return null;
   var Hi = lvSolve(src, dst), Hp = lvSolve(dst, src); if (!Hi || !Hp) return null;
   var err = 0; src.forEach(function (p, k) { var q = lvApply(Hi, p[0], p[1]), dx = (q[0] - dst[k][0]) * 145, dy = (q[1] - dst[k][1]) * 90; err = Math.max(err, Math.sqrt(dx * dx + dy * dy)); });
   return { Hi: Hi, Hp: Hp, err: err, n: src.length };
@@ -4960,12 +4969,12 @@ function lvRenderSide() {
   } else if (LV.step === 'calib') {
     title = 'Step 3: set up the pitch (once per game)';
     var fit = lvFit(), done = LV_REC.concat(LV_LM.map(function (x) { return x.id; })).filter(function (id, i, arr) { return arr.indexOf(id) === i; });
-    h = '<p class="lvm">Pause on a frame where the lines are clear. Pick a spot below, then click exactly there on the video. Use Zoom for accuracy. The far sideline is the one away from the camera.</p>' +
+    h = '<p class="lvm">Pause on a frame where the lines are clear. Pick a spot below that you can see, then click exactly there on the video. Use Zoom for accuracy. Skip any spot you cannot see. You need at least 4, spread out, and not all on the same line. The far sideline is the one away from the camera.</p>' +
       '<div class="lvm"><b>' + esc(sn(S.ownName)) + '</b> attack the goal on the <label><input type="radio" name="lvown" data-lv="own" value="left"' + (c.own1 === 'left' ? ' checked' : '') + '> left</label> <label><input type="radio" name="lvown" data-lv="own" value="right"' + (c.own1 === 'right' ? ' checked' : '') + '> right</label> of the video in the 1st half.</div>';
     function row(lm) { var ok = !!c.pts[lm.id]; return '<div class="lvr' + (LV.lm === lm.id ? ' act' : ok ? ' done' : '') + '" data-lv="lm" data-id="' + lm.id + '"><span>' + (ok ? '\u2713' : '\u25cb') + '</span><span style="flex:1">' + esc(lm.label) + '</span></div>'; }
     h += '<h3>Landmarks</h3>' + LV_LM.filter(function (x) { return LV_REC.indexOf(x.id) >= 0; }).sort(function (a, b) { return LV_REC.indexOf(a.id) - LV_REC.indexOf(b.id); }).map(row).join('') +
-      '<details style="margin-top:6px"' + (LV_LM.some(function (x) { return LV_REC.indexOf(x.id) < 0 && c.pts[x.id]; }) ? ' open' : '') + '><summary class="lvm" style="cursor:pointer">More landmarks (optional, improves accuracy)</summary>' + LV_LM.filter(function (x) { return LV_REC.indexOf(x.id) < 0; }).map(row).join('') + '</details>';
-    h += '<p class="lvm" style="margin-top:8px">' + (fit ? 'Pitch lines are drawn in yellow. They should sit on the real lines. Biggest miss on your points: about ' + fit.err.toFixed(1) + ' m' + (fit.err > 3 ? ' (high, redo the points that look off)' : '') + '.' : 'Set at least 4 landmarks.') + '</p>' +
+      '<details style="margin-top:6px"' + (LV_LM.some(function (x) { return LV_REC.indexOf(x.id) < 0 && c.pts[x.id]; }) ? ' open' : '') + '><summary class="lvm" style="cursor:pointer">More landmarks (near sideline, other corners)</summary>' + LV_LM.filter(function (x) { return LV_REC.indexOf(x.id) < 0; }).map(row).join('') + '</details>';
+    h += '<p class="lvm" style="margin-top:8px">' + (fit ? 'Pitch lines are drawn in yellow. They should sit on the real lines. Biggest miss on your points: about ' + fit.err.toFixed(1) + ' m' + (fit.err > 3 ? ' (high, redo the points that look off)' : '') + '.' : 'Set at least 4 landmarks. Include some that are not on the sideline, such as the rectangle corners.') + '</p>' +
       '<div class="lvr" style="gap:6px;padding:0"><button class="lvb" data-lv="clearcal">Clear points</button><button class="lvb pri" data-lv="start"' + (lvCalOk() ? '' : ' disabled') + '>Start placing</button></div>';
   } else if (LV.step === 'place') {
     var e = lvEv(LV.ids[LV.i]); if (!e) return;
@@ -4995,6 +5004,7 @@ function lvDraw() {
     function seg(a, b) { var p = P(a[0], a[1]), q = P(b[0], b[1]); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); }
     seg([0, 0], [145, 0]); seg([0, 90], [145, 90]); seg([0, 0], [0, 90]); seg([145, 0], [145, 90]);
     [13, 20, 45, 65, 72.5, 80, 100, 125, 132].forEach(function (L) { seg([L, 0], [L, 90]); });
+    [[0, 13, 35.5, 54.5], [132, 145, 35.5, 54.5], [0, 4.5, 38, 52], [140.5, 145, 38, 52]].forEach(function (r) { seg([r[0], r[2]], [r[1], r[2]]); seg([r[0], r[3]], [r[1], r[3]]); seg([r[0], r[2]], [r[0], r[3]]); seg([r[1], r[2]], [r[1], r[3]]); });
     g.stroke();
   }
   var c = lvCal();
