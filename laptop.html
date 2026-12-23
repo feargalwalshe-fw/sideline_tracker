@@ -2170,7 +2170,7 @@ function vEvWho(e) { return e.key === 'sub' || e.pid != null ? (e.pid == null ? 
 function vHelp(which) {
   var t = which === 'video' ? '<p>Play the video to the moment the ball is thrown in, pause, then press Set to current time. Each half is set on its own. Click an event to jump to it, and use Re-sync on an event if the tags drift. The video is played from this computer and never uploaded.</p><p>Keys: Space play/pause, \u2190 \u2192 5 s, Shift \u2190 \u2192 1 s, J L 10 s, comma and full stop change speed.</p>' :
     '<p>A kickout and its range tag are one clip, and so are a turnover and its type. Only kickouts, turnovers and shots make clips. Use the filters to choose clips, then Split by to make one reel per tag, range, type, team or player.</p><p>Export records each clip as it plays, so it takes as long as the clips last. Keep the tab open and in front. Close other programs while it runs for the smoothest result.</p><p>Coach page: the export puts the clips in a _clips folder and writes Coach page.html beside it. If you export again later, press Save coach page and choose that same folder. Coaches double-click it to play them. Share the folder privately only.</p>';
-  return '<details class="exp" style="margin-top:4px"><summary>Help (laptop version 71)</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
+  return '<details class="exp" style="margin-top:4px"><summary>Help (laptop version 72)</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
 }
 function videoView() {
   var halves = [1, 2].concat(S.events.some(function (e) { return e.half === 3; }) ? [3] : []);
@@ -4861,6 +4861,8 @@ function lvFit() {
   return { Hi: Hi, Hp: Hp, err: err, n: src.length };
 }
 function lvCalOk() { var c = lvCal(); return !!(lvFit() && c.own1); }
+function lvMapMode() { return lvCal().mode === 'map'; }
+function lvReady() { return lvMapMode() || lvCalOk(); }
 /* pitch spot (L metres from the left goal of the video, w metres from the far sideline) to the map position, with our team attacking up the page */
 function lvToLoc(L, w, half) {
   var right = (lvCal().own1 === 'right') !== (half === 2), y = right ? (145 - L) / 145 : L / 145, x = right ? w / 90 : 1 - w / 90;
@@ -4918,7 +4920,7 @@ function lvOpen() {
   lvGoto(lvAuto());
 }
 function lvClose() { LV.open = false; clearInterval(LV.timer); if (LV.el) LV.el.pause(); if (LV.root) LV.root.style.display = 'none'; render(); }
-function lvAuto() { if (!LV.el.getAttribute('data-u')) return 'file'; if (lvNeedSync().length) return 'sync'; if (!lvCalOk()) return 'calib'; return 'place'; }
+function lvAuto() { if (!LV.el.getAttribute('data-u')) return 'file'; if (lvNeedSync().length) return 'sync'; if (!lvReady()) return 'calib'; return 'place'; }
 function lvGoto(step) {
   LV.step = step; LV.warn = '';
   if (step === 'place') {
@@ -4975,16 +4977,18 @@ function lvRenderSide() {
     h += '<h3>Landmarks</h3>' + LV_LM.filter(function (x) { return LV_REC.indexOf(x.id) >= 0; }).sort(function (a, b) { return LV_REC.indexOf(a.id) - LV_REC.indexOf(b.id); }).map(row).join('') +
       '<details style="margin-top:6px"' + (LV_LM.some(function (x) { return LV_REC.indexOf(x.id) < 0 && c.pts[x.id]; }) ? ' open' : '') + '><summary class="lvm" style="cursor:pointer">More landmarks (near sideline, other corners)</summary>' + LV_LM.filter(function (x) { return LV_REC.indexOf(x.id) < 0; }).map(row).join('') + '</details>';
     h += '<p class="lvm" style="margin-top:8px">' + (fit ? 'Pitch lines are drawn in yellow. They should sit on the real lines. Biggest miss on your points: about ' + fit.err.toFixed(1) + ' m' + (fit.err > 3 ? ' (high, redo the points that look off)' : '') + '.' : 'Set at least 4 landmarks. Include some that are not on the sideline, such as the rectangle corners.') + '</p>' +
-      '<div class="lvr" style="gap:6px;padding:0"><button class="lvb" data-lv="clearcal">Clear points</button><button class="lvb pri" data-lv="start"' + (lvCalOk() ? '' : ' disabled') + '>Start placing</button></div>';
+      '<div class="lvr" style="gap:6px;padding:0"><button class="lvb" data-lv="clearcal">Clear points</button><button class="lvb pri" data-lv="start"' + (lvCalOk() ? '' : ' disabled') + '>Start placing</button></div>' +
+      '<div style="margin-top:12px;padding-top:10px;border-top:1px solid #2c3850"><p class="lvm">Does the video follow the play, so the view moves and the yellow lines drift? Then a one-off set-up cannot work. Use the map instead: the video still jumps to each event and loops it, and you tap the spot on the pitch map.</p><button class="lvb" data-lv="mapmode">Use the map instead</button></div>';
   } else if (LV.step === 'place') {
     var e = lvEv(LV.ids[LV.i]); if (!e) return;
     title = 'Place ' + (LV.i + 1) + ' of ' + LV.ids.length;
-    h = '<div style="font-weight:700;margin-bottom:4px">' + esc(evDesc(e)) + '</div><p class="lvm">The video loops around this moment. Pause on the instant of the ' + (OWN_KO.indexOf(e.key) >= 0 || OPP_KO.indexOf(e.key) >= 0 ? 'ball being won' : LOC_SHOT.indexOf(e.key) >= 0 ? 'shot' : 'turnover') + ', then click the ball or the player on the video.</p>' +
-      '<div class="pk-pitch" style="width:220px;margin:0 auto 8px">' + fieldSvg() + lvOthers(e.id) + markHtml(LV.cur, 'cur' + (LV.cur ? ' pop' : '')) + '<span class="pk-end top">' + esc(S.ownName) + ' attack \u2191</span></div>' +
+    var mm = lvMapMode(), what = (OWN_KO.indexOf(e.key) >= 0 || OPP_KO.indexOf(e.key) >= 0 ? 'ball being won' : LOC_SHOT.indexOf(e.key) >= 0 ? 'shot' : 'turnover');
+    h = '<div style="font-weight:700;margin-bottom:4px">' + esc(evDesc(e)) + '</div><p class="lvm">' + (mm ? 'The video loops around this moment. Watch where the ' + what + ' happens, then tap that spot on the map below.' : 'The video loops around this moment. Pause on the instant of the ' + what + ', then click the ball or the player on the video. You can also tap the map.') + '</p>' +
+      '<div class="pk-pitch" data-lv="mapclick" style="width:' + (mm ? 270 : 220) + 'px;margin:0 auto 8px;cursor:crosshair">' + fieldSvg() + lvOthers(e.id) + markHtml(LV.cur, 'cur' + (LV.cur ? ' pop' : '')) + '<span class="pk-end top">' + esc(S.ownName) + ' attack \u2191</span></div>' +
       (LV.warn ? '<p class="lvm" style="color:#ff9aa2">' + esc(LV.warn) + '</p>' : '') +
       '<div class="lvr" style="gap:6px;padding:0;flex-wrap:wrap"><button class="lvb pri" data-lv="confirm"' + (LV.cur ? '' : ' disabled') + '>Confirm</button><button class="lvb" data-lv="back"' + (LV.i ? '' : ' disabled') + '>Back</button><button class="lvb" data-lv="skip">Skip</button><button class="lvb' + (LV.all ? ' on' : '') + '" data-lv="all">' + (LV.all ? 'Hide all mapped' : 'Show all mapped') + '</button></div>' +
       '<div class="lvr" style="gap:10px;padding:8px 0 0;flex-wrap:wrap"><label><input type="checkbox" id="lv-loop"' + (LV.loop ? ' checked' : '') + '> Loop this moment</label><button class="lvb" data-lv="jump">Jump to tag time</button></div>' +
-      '<div class="lvr" style="gap:6px;padding:8px 0 0;flex-wrap:wrap"><button class="lvb" data-lv="recal">Check pitch set-up</button><button class="lvb" data-lv="done">Finish</button></div>';
+      '<div class="lvr" style="gap:6px;padding:8px 0 0;flex-wrap:wrap"><button class="lvb" data-lv="recal">' + (mm ? 'Use video set-up' : 'Check pitch set-up') + '</button><button class="lvb" data-lv="done">Finish</button></div>';
   }
   LV.root.querySelector('#lv-title').textContent = title || 'Place locations from video';
   side.innerHTML = (LV.err ? '<p class="lvm" style="color:#ff9aa2">' + esc(LV.err) + '</p>' : '') + h;
@@ -5019,6 +5023,7 @@ function lvVideoClick(ev) {
     var nx = LV_REC.concat(LV_LM.map(function (x) { return x.id; })).filter(function (id) { return !c.pts[id]; })[0]; if (nx) LV.lm = nx;
     lvRenderSide(); lvDraw();
   } else if (LV.step === 'place') {
+    if (lvMapMode()) { LV.el.pause(); return; }
     var fit = lvFit(), e = lvEv(LV.ids[LV.i]); if (!fit || !e) return;
     LV.el.pause(); var q = lvApply(fit.Hi, u, v), L = q[0] * 145, wv = q[1] * 90;
     if (L < -6 || L > 151 || wv < -6 || wv > 96) { LV.warn = 'That spot is outside the pitch. Click again, or check the pitch set-up.'; LV.pt = null; LV.cur = null; }
@@ -5046,7 +5051,9 @@ function lvClick(ev) {
   else if (a === 'lm') { LV.lm = t.dataset.id; lvRenderSide(); lvDraw(); }
   else if (a === 'clearcal') { var c = lvCal(); c.pts = {}; LV.lm = '20f'; save(); lvRenderSide(); lvDraw(); }
   else if (a === 'start') { if (lvCalOk()) lvGoto('place'); }
-  else if (a === 'recal') { lvGoto('calib'); }
+  else if (a === 'recal') { lvCal().mode = ''; save(); lvGoto('calib'); }
+  else if (a === 'mapmode') { lvCal().mode = 'map'; save(); lvGoto('place'); }
+  else if (a === 'mapclick') { var r = t.getBoundingClientRect(), mx = (ev.clientX - r.left) / r.width, my = (ev.clientY - r.top) / r.height; LV.cur = [Math.round(Math.min(1, Math.max(0, mx)) * 1000) / 1000, Math.round(Math.min(1, Math.max(0, my)) * 1000) / 1000]; LV.pt = null; LV.warn = ''; el.pause(); lvMark(); lvRenderSide(); }
   else if (a === 'confirm') { var e = lvEv(LV.ids[LV.i]); if (e && LV.cur) { e.loc = LV.cur; save(); LV.i++; lvGoto('place'); } }
   else if (a === 'skip') { LV.i++; lvGoto('place'); }
   else if (a === 'back') { if (LV.i) { LV.i--; lvGoto('place'); } }
