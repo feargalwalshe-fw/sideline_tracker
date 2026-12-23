@@ -930,7 +930,7 @@ function statsView(d) {
   var tow = sum(tu, TO_WON), tol = sum(tu, TO_LOST);
   var fw = (tu.free_won_dh || 0) + (tu.free_won_ah || 0), fc = (tu.free_con_dh || 0) + (tu.free_con_ah || 0);
   var pU = possCount('us', tu), pO = possCount('opp', to), aU = tu.attack || 0, aO = to.attack || 0;
-  var xU = xpSummary(S.events.filter(function (e) { return e.side === 'us' && LOC_SHOT.indexOf(e.key) >= 0; })), xO = xpSummary(S.events.filter(function (e) { return e.side === 'opp' && LOC_SHOT.indexOf(e.key) >= 0; }));
+  var xU = xpSide('us'), xO = xpSide('opp');
   function kpi(l, v, s) { return '<div class="kpi"><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>'; }
   var kpis = '<div class="kpis">' +
     kpi('Possessions', pU + ' v ' + pO, pct(pU, pU + pO) + ' share for ' + esc(S.ownName)) +
@@ -1002,7 +1002,7 @@ function dashData(d) {
     var tpWon = sum(t, ['point2']) + (S.autoFree ? sum(t, ['free_scored2']) : 0);
     out[side] = { poss: possCount(side, t), att: t.attack || 0, scores: sc.length, shots: sc.length + wides + short + pbs, play: play, dead: dead, wides: wides, short: short, pbs: pbs,
       ownWon: ownWon, ownTot: ownWon + sum(tt[other], OPP_KO), oppWon: oppWon, oppTot: oppWon + sum(tt[other], OWN_KO), toLost: sum(t, TO_LOST), toWon: sum(t, TO_WON), src: src,
-      xp: xpSummary(S.events.filter(function (e) { return e.side === side && LOC_SHOT.indexOf(e.key) >= 0; })), tpWon: tpWon, tpTot: tpWon + sum(t, ['wide2', 'ds2', 'post2', 'blocked2']) };
+      xp: xpSide(side), tpWon: tpWon, tpTot: tpWon + sum(t, ['wide2', 'ds2', 'post2', 'blocked2']) };
   });
   return out;
 }
@@ -1280,39 +1280,69 @@ function targetsPanel() {
     }).join('') + '</div><div class="row" style="margin-top:8px"><button class="btn" data-act="resetTargets">Reset to defaults</button></div></details>';
 }
 
-/* Expected points (xP): points a shot is worth on average from where it was taken. Starting values are rough estimates, editable in Setup. */
+/* Expt Points (xP): points a shot is worth on average from where it was taken. Starting values are estimates, editable in Setup. */
 var XP_BANDS = [[13, '0 to 13 m'], [20, '13 to 20 m'], [30, '20 to 30 m'], [40, '30 to 40 m'], [50, '40 to 50 m (2 pointer)'], [999, 'Over 50 m (2 pointer)']];
 var XP_ANGLES = ['Straight on', 'Angled', 'Wide'];
-var XP_DEF = { play: [[1.6, 1.3, 0.8], [1.1, 0.9, 0.6], [0.8, 0.65, 0.45], [0.6, 0.5, 0.35], [0.7, 0.55, 0.4], [0.4, 0.3, 0.2]], f45: 0.75, am: 0.8, pen: 2.4 };
+var XP_DEF = {
+  play: [[1.6, 1.3, 0.8], [1.1, 0.9, 0.6], [0.8, 0.65, 0.45], [0.6, 0.5, 0.35], [0.7, 0.55, 0.4], [0.4, 0.3, 0.2]],
+  free: [[0.9, 0.85, 0.7], [0.88, 0.8, 0.65], [0.82, 0.72, 0.55], [0.7, 0.6, 0.45], [1.3, 1.0, 0.7], [0.55, 0.42, 0.28]],
+  f45: 0.75, am: 0.8, pen: 2.4
+};
+var FREE_TAGS = ['free_scored', 'free_scored2', 'free_missed', 'free_missed2'], AM_TAGS = ['am_scored', 'am_missed'], F45_TAGS = ['fortyfive', 'fortyfive_missed'], PEN_TAGS = ['pen_scored', 'pen_missed'];
+var DEAD_TAGS = FREE_TAGS.concat(AM_TAGS, F45_TAGS, PEN_TAGS);
 function xpCfg() {
-  var c = S.xp || {}, o = { play: [], f45: XP_DEF.f45, am: XP_DEF.am, pen: XP_DEF.pen };
-  XP_DEF.play.forEach(function (row, i) { o.play.push(row.map(function (v, j) { var u = c.play && c.play[i] && c.play[i][j]; return typeof u === 'number' && isFinite(u) ? u : v; })); });
+  var c = S.xp || {}, o = { play: [], free: [], f45: XP_DEF.f45, am: XP_DEF.am, pen: XP_DEF.pen };
+  ['play', 'free'].forEach(function (t) { XP_DEF[t].forEach(function (row, i) { o[t].push(row.map(function (v, j) { var u = c[t] && c[t][i] && c[t][i][j]; return typeof u === 'number' && isFinite(u) ? u : v; })); }); });
   ['f45', 'am', 'pen'].forEach(function (k) { if (typeof c[k] === 'number' && isFinite(c[k])) o[k] = c[k]; });
   return o;
 }
-function xpShot(e, cfg) {
-  var k = e.key;
-  if (k.indexOf('pen_') === 0) return cfg.pen;
-  if (k.indexOf('fortyfive') === 0) return cfg.f45;
-  if (k.indexOf('am_') === 0) return cfg.am;
-  if (!e.loc) return null;
-  var dx = (e.loc[0] - 0.5) * 90, dy = e.loc[1] * 145, d = Math.sqrt(dx * dx + dy * dy), ang = dy < 0.5 ? 90 : Math.atan2(Math.abs(dx), dy) * 180 / Math.PI, r = 0, c = ang < 20 ? 0 : ang < 45 ? 1 : 2;
+function xpLookup(tbl, loc) {
+  var dx = (loc[0] - 0.5) * 90, dy = loc[1] * 145, d = Math.sqrt(dx * dx + dy * dy), ang = dy < 0.5 ? 90 : Math.atan2(Math.abs(dx), dy) * 180 / Math.PI, r = 0, c = ang < 20 ? 0 : ang < 45 ? 1 : 2;
   while (r < XP_BANDS.length - 1 && d >= XP_BANDS[r][0]) r++;
-  return cfg.play[r][c];
+  return tbl[r][c];
 }
-function xpActual(k) { return k === 'goal' || k === 'pen_scored' ? 3 : k === 'point2' ? 2 : (k === 'point' || k === 'am_scored' || k === 'fortyfive') ? 1 : 0; }
-function xpSummary(evs) {
+function xpActualKey(k) { return k === 'goal' || k === 'pen_scored' ? 3 : (k === 'point2' || k === 'free_scored2') ? 2 : (k === 'point' || k === 'free_scored' || k === 'am_scored' || k === 'fortyfive') ? 1 : 0; }
+/* One entry per real shot. A shot (Point, Wide...) logged next to a Free, Advanced Mark, 45 or Penalty tag is one dead-ball shot, not two. */
+function shotList(side) {
+  var ev = S.events, used = {}, out = [];
+  ev.forEach(function (t, i) {
+    if (t.side !== side || DEAD_TAGS.indexOf(t.key) < 0) return;
+    var j = -1; [i - 1, i + 1].forEach(function (x) { if (j < 0 && x >= 0 && x < ev.length && !used[x] && ev[x].side === side && SHOT_KEYS.indexOf(ev[x].key) >= 0) j = x; });
+    var sh = j >= 0 ? ev[j] : null; if (sh) used[j] = true;
+    var kind = FREE_TAGS.indexOf(t.key) >= 0 ? 'free' : AM_TAGS.indexOf(t.key) >= 0 ? 'am' : F45_TAGS.indexOf(t.key) >= 0 ? 'f45' : 'pen';
+    var key = sh ? (t.key === 'free_scored2' && sh.key === 'point' ? 'point2' : sh.key) : t.key;
+    out.push({ id: t.id, kind: kind, loc: t.loc || (sh && sh.loc) || null, key: key, act: Math.max(xpActualKey(t.key), sh ? xpActualKey(sh.key) : 0), tagId: t.id, shotId: sh ? sh.id : null });
+  });
+  var tagShots = {}; out.forEach(function (o) { if (o.shotId) tagShots[o.shotId] = 1; });
+  ev.forEach(function (e) {
+    if (e.side !== side || SHOT_KEYS.indexOf(e.key) < 0 || tagShots[e.id]) return;
+    out.push({ id: e.id, kind: 'play', loc: e.loc || null, key: e.key, act: xpActualKey(e.key), tagId: null, shotId: e.id });
+  });
+  return out;
+}
+function xpOf(en, cfg) {
+  if (en.kind === 'pen') return cfg.pen;
+  if (en.kind === 'f45') return cfg.f45;
+  if (en.kind === 'am') return en.loc ? xpLookup(cfg.free, en.loc) : cfg.am;
+  if (!en.loc) return null;
+  return xpLookup(en.kind === 'free' ? cfg.free : cfg.play, en.loc);
+}
+function xpSide(side) {
   var cfg = xpCfg(), xp = 0, act = 0, n = 0;
-  evs.forEach(function (e) { var v = xpShot(e, cfg); if (v == null) return; xp += v; act += xpActual(e.key); n++; });
+  shotList(side).forEach(function (en) { var v = xpOf(en, cfg); if (v == null) return; xp += v; act += en.act; n++; });
   return { xp: xp, act: act, n: n };
 }
-document.addEventListener('toggle', function (ev) { var t = ev.target; if (t && t.dataset && t.dataset.tog) { if (t.dataset.tog === 'tg') ui.openTg = t.open; else if (t.dataset.tog === 'xp') ui.openXp = t.open; } }, true);
 function xpFmt(x) { return x && x.n ? x.xp.toFixed(1) : '\u2013'; }
+function xpGrid(t, title, c) {
+  var h = '<div style="overflow-x:auto;margin-top:8px"><table style="border-collapse:collapse"><tr><th style="text-align:left;padding:4px 8px">' + title + '</th>' + XP_ANGLES.map(function (a) { return '<th style="padding:4px 8px">' + a + '</th>'; }).join('') + '</tr>';
+  XP_BANDS.forEach(function (b, i) { h += '<tr><td style="padding:4px 8px">' + b[1] + '</td>' + c[t][i].map(function (v, j) { return '<td style="padding:2px 4px"><input type="number" inputmode="decimal" step="0.05" min="0" max="3" style="width:72px" data-f="xp" data-t="' + t + '" data-r="' + i + '" data-c="' + j + '" value="' + v + '"></td>'; }).join('') + '</tr>'; });
+  return h + '</table></div>';
+}
 function xpPanel() {
   var c = xpCfg();
-  var h = '<details class="panel" data-tog="xp"' + (ui.openXp ? ' open' : '') + '><summary style="cursor:pointer;font-size:1.15rem;font-weight:700;margin:0 0 8px">Expt Points template</summary><p class="muted" style="margin:0 0 8px">Average points a shot is worth from each spot. Used for Expt Points in the report, the dashboard and the stats. These starting numbers are rough estimates, so change them to suit your level. Distances are from the goal. Free kicks are not included because their spot is not tagged.</p><div style="overflow-x:auto"><table style="border-collapse:collapse"><tr><th style="text-align:left;padding:4px 8px">Shot from play</th>' + XP_ANGLES.map(function (a) { return '<th style="padding:4px 8px">' + a + '</th>'; }).join('') + '</tr>';
-  XP_BANDS.forEach(function (b, i) { h += '<tr><td style="padding:4px 8px">' + b[1] + '</td>' + c.play[i].map(function (v, j) { return '<td style="padding:2px 4px"><input type="number" inputmode="decimal" step="0.05" min="0" max="3" style="width:72px" data-f="xp" data-r="' + i + '" data-c="' + j + '" value="' + v + '"></td>'; }).join('') + '</tr>'; });
-  h += '</table></div><div class="tgrid" style="margin-top:8px">' + [['f45', '45 (points per shot)'], ['am', 'Advanced mark (points per shot)'], ['pen', 'Penalty (points per shot)']].map(function (r) { return '<div class="fld"><label for="xpf-' + r[0] + '">' + r[1] + '</label><input type="number" inputmode="decimal" step="0.05" id="xpf-' + r[0] + '" data-f="xpf" data-k="' + r[0] + '" value="' + c[r[0]] + '"></div>'; }).join('') + '</div><div class="row" style="margin-top:8px"><button class="btn" data-act="resetXp">Reset to defaults</button></div></details>';
+  var h = '<details class="panel" data-tog="xp"' + (ui.openXp ? ' open' : '') + '><summary style="cursor:pointer;font-size:1.15rem;font-weight:700;margin:0 0 8px">Expt Points template</summary><p class="muted" style="margin:0 0 8px">Average points a shot is worth from each spot. Used for Expt Points in the report, the dashboard and the stats. These are estimates based on published research on senior inter-county football, with club level set a little lower. Change any number to suit your level. Distances are from the goal.</p>';
+  h += xpGrid('play', 'Shot from play', c) + xpGrid('free', 'Free kick (also advanced marks with a location)', c);
+  h += '<div class="tgrid" style="margin-top:8px">' + [['f45', '45 (points per shot)'], ['am', 'Advanced mark with no location (points per shot)'], ['pen', 'Penalty (points per shot)']].map(function (r) { return '<div class="fld"><label for="xpf-' + r[0] + '">' + r[1] + '</label><input type="number" inputmode="decimal" step="0.05" id="xpf-' + r[0] + '" data-f="xpf" data-k="' + r[0] + '" value="' + c[r[0]] + '"></div>'; }).join('') + '</div><div class="row" style="margin-top:8px"><button class="btn" data-act="resetXp">Reset to defaults</button></div></details>';
   return h;
 }
 
@@ -1648,13 +1678,15 @@ function fitReport() {
 window.addEventListener('resize', fitReport);
 
 /* Pitch locations and event editing */
-var LOC_SHOT = ['goal','point','point2','wide','wide2','ds','ds2','post','post2','blocked','blocked2','saved','am_scored','am_missed','fortyfive_missed','fortyfive','pen_scored','pen_missed'];
+var LOC_SHOT = ['goal','point','point2','wide','wide2','ds','ds2','post','post2','blocked','blocked2','saved','am_scored','am_missed','fortyfive_missed','fortyfive','pen_scored','pen_missed','free_scored','free_scored2','free_missed','free_missed2'];
 var LOC_SET = {}; LOC_SHOT.concat(OWN_KO, OPP_KO, TO_WON, TO_LOST).forEach(function (k) { if (BYKEY[k]) LOC_SET[k] = true; });
 var LOC_SCORED = ['goal','point','point2','free_scored','free_scored2','am_scored','fortyfive','pen_scored'];
 var LOC_WIDE = ['wide','wide2','free_missed','free_missed2','am_missed','fortyfive_missed','pen_missed'];
 var LOC_SHORT = ['ds','ds2'];
 function locKind(k) { return LOC_SHOT.indexOf(k) >= 0 ? 'shot' : OWN_KO.indexOf(k) >= 0 || OPP_KO.indexOf(k) >= 0 ? 'ko' : TO_WON.indexOf(k) >= 0 || TO_LOST.indexOf(k) >= 0 ? 'to' : ''; }
-function locMissing() { return S.events.filter(function (e) { return LOC_SET[e.key] && !e.loc; }); }
+function pairedTagIds() { var m = {}; ['us', 'opp'].forEach(function (sd) { shotList(sd).forEach(function (en) { if (en.tagId && en.shotId) m[en.tagId] = en.shotId; }); }); return m; }
+function tagAfterShot(id) { var i = -1; S.events.forEach(function (e, k) { if (e.id === id) i = k; }); if (i < 1) return false; var t = S.events[i], p = S.events[i - 1]; return DEAD_TAGS.indexOf(t.key) >= 0 && p.side === t.side && SHOT_KEYS.indexOf(p.key) >= 0 && !!p.loc; }
+function locMissing() { var pt = pairedTagIds(); return S.events.filter(function (e) { return LOC_SET[e.key] && !e.loc && !pt[e.id]; }); }
 function evDesc(e) {
   var who = e.pid == null ? sideName(e.side) : pno(e.pid) + ' ' + pname(e.pid);
   return fmtClock(e.t) + ' ' + halfLbl(e.half) + ' · ' + sideName(e.side) + ' · ' + (BYKEY[e.key] ? BYKEY[e.key].l : e.key) + ' · ' + who;
@@ -1796,7 +1828,7 @@ function locPages() {
   function card(title, sub, svg, legend) { return '<div style="flex:1 1 0;min-width:0;background:#fff;border-radius:14px;padding:12px;display:flex;flex-direction:column;align-items:center"><div style="align-self:flex-start;font-size:13.5px;font-weight:700;line-height:1.25">' + title + '</div><div style="align-self:flex-start;font-size:11px;color:#566176;margin-bottom:8px">' + sub + '</div>' + svg + legend + '</div>'; }
   var top = S.ownName;
   function shotCard(side) {
-    var all = S.events.filter(function (e) { return e.side === side && LOC_SHOT.indexOf(e.key) >= 0; }), loc = all.filter(function (e) { return e.loc; }), inner = '';
+    var all = shotList(side), loc = all.filter(function (e) { return e.loc; }), inner = '';
     loc.forEach(function (e) {
       var k = e.key;
       if (LOC_SCORED.indexOf(k) < 0) inner += mapMarker(e.loc, 'x', RED);
@@ -1804,7 +1836,7 @@ function locPages() {
       else if (TWO_KEYS.indexOf(k) >= 0) inner += mapMarker(e.loc, 'dot', ORG);
       else inner += mapMarker(e.loc, 'dot', WHT, false, '#141b2b');
     });
-    var XP_SHOW = true, xs = XP_SHOW ? xpSummary(all) : { n: 0 }; return card(esc(sn(sideName(side))) + ' shots', (xs.n ? '<span style="font-size:15px;font-weight:800;color:#0f1626">Expt Points ' + xs.xp.toFixed(1) + '</span><span style="font-size:12px"> \u00b7 scored ' + xs.act + '</span>' : ''), staticPitch(W, inner, top + ' attack'), leg([lgDot(GRN) + 'Goal', lgDot(ORG) + '2 points', lgDot(WHT, '#141b2b') + 'Point', lgX(RED) + 'Miss']));
+    var xs = xpSide(side); return card(esc(sn(sideName(side))) + ' shots', (xs.n ? '<b>Expt Points ' + xs.xp.toFixed(1) + '</b> \u00b7 scored ' + xs.act : ''), staticPitch(W, inner, top + ' attack'), leg([lgDot(GRN) + 'Goal', lgDot(ORG) + '2 points', lgDot(WHT, '#141b2b') + 'Point', lgX(RED) + 'Miss']));
   }
   function koCard(side) {
     /* Every kickout taken by this team, coloured by who won it. */
@@ -1814,7 +1846,7 @@ function locPages() {
       if (!mine && !theirs) return; tot++;
       if (e.loc) { n++; inner += mapMarker(e.loc, 'dot', mine ? (side === 'us' ? BLUE : DARK) : (side === 'us' ? DARK : BLUE)); if (mine) wonBy++; else lostBy++; }
     });
-    return card(esc(sn(sideName(side))) + ' kickouts', n + ' of ' + tot + ' placed', staticPitch(140, inner, top + ' attack'), leg([lgDot(side === 'us' ? BLUE : DARK) + esc(sn(sideName(side))) + ' won ' + wonBy, lgDot(side === 'us' ? DARK : BLUE) + esc(sn(sideName(other))) + ' won ' + lostBy]));
+    return card(esc(sn(sideName(side))) + ' kickouts', '', staticPitch(140, inner, top + ' attack'), leg([lgDot(side === 'us' ? BLUE : DARK) + esc(sn(sideName(side))) + ' won ' + wonBy, lgDot(side === 'us' ? DARK : BLUE) + esc(sn(sideName(other))) + ' won ' + lostBy]));
   }
   function toCard(won) {
     var inner = '', n = 0, t = 0;
@@ -1823,7 +1855,7 @@ function locPages() {
       if (won ? !w : !l) return; t++;
       if (e.loc) { n++; inner += won ? mapMarker(e.loc, 'dot', BLUE) : mapMarker(e.loc, 'x', RED); }
     });
-    return card('Turnovers ' + (won ? 'won' : 'lost') + ' by ' + esc(sn(S.ownName)), n + ' of ' + t + ' placed', staticPitch(W, inner, top + ' attack'), leg([won ? lgDot(BLUE) + 'Turnover won' : lgX(RED) + 'Turnover lost']));
+    return card('Turnovers ' + (won ? 'won' : 'lost') + ' by ' + esc(sn(S.ownName)), '', staticPitch(W, inner, top + ' attack'), leg([won ? lgDot(BLUE) + 'Turnover won' : lgX(RED) + 'Turnover lost']));
   }
   return [shotCard('us'), shotCard('opp'), toCard(true), koCard('us'), koCard('opp'), toCard(false)];
 }
@@ -1844,8 +1876,8 @@ document.addEventListener('click', function (ev) {
   else if (a === 'half1' || a === 'half2' || a === 'half3') { setHalf(a === 'half1' ? 1 : a === 'half2' ? 2 : 3); }
   else if (a === 'open') { ui.sheet = { mode: 'stats', side: sd, pid: v === 'T' ? null : Number(v) }; }
   else if (a === 'close') { ui.sheet = null; }
-  else if (a === 'stat') { logEvent(ui.sheet.side, ui.sheet.pid, v); ui.sheet.last = S.events[S.events.length - 1].id; ui.toast = null; askFor(S.events[S.events.length - 1]); if (S.loc === 'live' && LOC_SET[v]) openPick(ui.sheet.last); }
-  else if (a === 'quick') { logEvent(sd, null, v); askFor(S.events[S.events.length - 1]); if (S.loc === 'live' && LOC_SET[v]) openPick(S.events[S.events.length - 1].id); }
+  else if (a === 'stat') { logEvent(ui.sheet.side, ui.sheet.pid, v); ui.sheet.last = S.events[S.events.length - 1].id; ui.toast = null; askFor(S.events[S.events.length - 1]); if (S.loc === 'live' && LOC_SET[v] && !tagAfterShot(ui.sheet.last)) openPick(ui.sheet.last); }
+  else if (a === 'quick') { logEvent(sd, null, v); askFor(S.events[S.events.length - 1]); if (S.loc === 'live' && LOC_SET[v] && !tagAfterShot(S.events[S.events.length - 1].id)) openPick(S.events[S.events.length - 1].id); }
   else if (a === 'askPick') { if (ui.ask) { var ak = ui.ask; ui.ask = null; var nk = ak.kind === 'range' ? (ak.key.indexOf('own_') === 0 ? 'own_d_' : 'opp_d_') + v : v; logEvent(ak.side, ak.pid, nk); } }
   else if (a === 'askUndo') { ui.ask = null; undo(); }
   else if (a === 'sub') { ui.sheet = { mode: 'sub', side: ui.sheet.side, pid: ui.sheet.pid }; }
@@ -1957,7 +1989,7 @@ document.addEventListener('change', function (ev) {
   else if (f === 'autoFree') S.autoFree = el.checked;
   else if (f === 'locmode') S.loc = el.value;
   else if (f === 'possmode') S.possMode = el.value;
-  else if (f === 'xp') { var xv = parseFloat(el.value); if (!S.xp) S.xp = {}; if (!S.xp.play) S.xp.play = []; var xr = +el.dataset.r, xc = +el.dataset.c; if (!S.xp.play[xr]) S.xp.play[xr] = []; if (isFinite(xv)) S.xp.play[xr][xc] = xv; else delete S.xp.play[xr][xc]; }
+  else if (f === 'xp') { var xv = parseFloat(el.value), xt = el.dataset.t || 'play'; if (!S.xp) S.xp = {}; if (!S.xp[xt]) S.xp[xt] = []; var xr = +el.dataset.r, xc = +el.dataset.c; if (!S.xp[xt][xr]) S.xp[xt][xr] = []; if (isFinite(xv)) S.xp[xt][xr][xc] = xv; else delete S.xp[xt][xr][xc]; }
   else if (f === 'xpf') { var xf = parseFloat(el.value); if (!S.xp) S.xp = {}; if (isFinite(xf)) S.xp[el.dataset.k] = xf; else delete S.xp[el.dataset.k]; }
   else if (f === 'tg') { var tv = parseFloat(el.value); if (!S.targets) S.targets = {}; if (isFinite(tv)) S.targets[el.dataset.k] = tv; else delete S.targets[el.dataset.k]; }
   else if (f === 'pno') { var p = player(i); if (p) { p.no = el.value.trim(); } }
@@ -2135,7 +2167,7 @@ function vEvWho(e) { return e.key === 'sub' || e.pid != null ? (e.pid == null ? 
 function vHelp(which) {
   var t = which === 'video' ? '<p>Play the video to the moment the ball is thrown in, pause, then press Set to current time. Each half is set on its own. Click an event to jump to it, and use Re-sync on an event if the tags drift. The video is played from this computer and never uploaded.</p><p>Keys: Space play/pause, \u2190 \u2192 5 s, Shift \u2190 \u2192 1 s, J L 10 s, comma and full stop change speed.</p>' :
     '<p>A kickout and its range tag are one clip, and so are a turnover and its type. Only kickouts, turnovers and shots make clips. Use the filters to choose clips, then Split by to make one reel per tag, range, type, team or player.</p><p>Export records each clip as it plays, so it takes as long as the clips last. Keep the tab open and in front. Close other programs while it runs for the smoothest result.</p><p>Coach page: the export puts the clips in a _clips folder and writes Coach page.html beside it. If you export again later, press Save coach page and choose that same folder. Coaches double-click it to play them. Share the folder privately only.</p>';
-  return '<details class="exp" style="margin-top:4px"><summary>Help (laptop version 67)</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
+  return '<details class="exp" style="margin-top:4px"><summary>Help (laptop version 68)</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
 }
 function videoView() {
   var halves = [1, 2].concat(S.events.some(function (e) { return e.half === 3; }) ? [3] : []);
