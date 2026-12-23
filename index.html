@@ -276,6 +276,8 @@ h3.sub { font-family: var(--font-display); font-size: 1rem; letter-spacing: .06e
 .pk-pitch .field { position: absolute; inset: 0; width: 100%; height: 100%; }
 .pk-pitch .mk.pop { width: 24px; height: 24px; margin: -12px 0 0 -12px; box-shadow: 0 0 0 5px rgba(224,34,43,.35), 0 0 0 2px rgba(0,0,0,.4); animation: mkpop .35s ease-out; }
 @keyframes mkpop { from { transform: scale(2.2); opacity: .4; } to { transform: scale(1); opacity: 1; } }
+.pk-pitch .mk.oth { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border: 1.5px solid #fff; box-shadow: none; pointer-events: none; opacity: .9; }
+.pk-pitch .mk.oth.g { background: #17a34a; } .pk-pitch .mk.oth.r { background: #d62828; } .pk-pitch .mk.oth.b { background: #1c4fd6; } .pk-pitch .mk.oth.d { background: #1f2937; }
 .pk-pitch .mk { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #fff; border: 3px solid #e0222b; box-shadow: 0 0 0 2px rgba(0,0,0,.4); }
 .pk-end { position: absolute; left: 0; right: 0; text-align: center; font-size: .72rem; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #000; pointer-events: none; }
 .pk-end.top { top: 3px; }
@@ -903,10 +905,12 @@ function statsView(d) {
   var tow = sum(tu, TO_WON), tol = sum(tu, TO_LOST);
   var fw = (tu.free_won_dh || 0) + (tu.free_won_ah || 0), fc = (tu.free_con_dh || 0) + (tu.free_con_ah || 0);
   var pU = possCount('us', tu), pO = possCount('opp', to), aU = tu.attack || 0, aO = to.attack || 0;
+  var xU = xpSummary(S.events.filter(function (e) { return e.side === 'us' && LOC_SHOT.indexOf(e.key) >= 0; })), xO = xpSummary(S.events.filter(function (e) { return e.side === 'opp' && LOC_SHOT.indexOf(e.key) >= 0; }));
   function kpi(l, v, s) { return '<div class="kpi"><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>'; }
   var kpis = '<div class="kpis">' +
     kpi('Possessions', pU + ' v ' + pO, pct(pU, pU + pO) + ' share for ' + esc(S.ownName)) +
     kpi('Attack rate', pct(aU, pU), esc(S.ownName) + ': ' + aU + ' attacks from ' + pU + ' possessions. ' + esc(S.oppName) + ': ' + pct(aO, pO) + ' (' + aO + ' from ' + pO + ')') +
+    kpi('Expt Points', xpFmt(xU) + ' v ' + xpFmt(xO), esc(S.ownName) + ' scored ' + xU.act + ' from ' + xU.n + ' shots. ' + esc(S.oppName) + ' scored ' + xO.act + ' from ' + xO.n + '. Shots without a location are left out.') +
     kpi('Shooting accuracy', pct(sum(tu, SCORED_KEYS), shU), esc(S.ownName) + ': ' + sum(tu, SCORED_KEYS) + ' of ' + shU + ' shots') +
     kpi('Opposition accuracy', pct(sum(to, SCORED_KEYS), shO), sum(to, SCORED_KEYS) + ' of ' + shO + ' shots') +
     kpi('Own kickouts kept', pct(koWon, koWon + koLost), koWon + ' won, ' + koLost + ' lost') +
@@ -973,7 +977,7 @@ function dashData(d) {
     var tpWon = sum(t, ['point2']) + (S.autoFree ? sum(t, ['free_scored2']) : 0);
     out[side] = { poss: possCount(side, t), att: t.attack || 0, scores: sc.length, shots: sc.length + wides + short + pbs, play: play, dead: dead, wides: wides, short: short, pbs: pbs,
       ownWon: ownWon, ownTot: ownWon + sum(tt[other], OPP_KO), oppWon: oppWon, oppTot: oppWon + sum(tt[other], OWN_KO), toLost: sum(t, TO_LOST), toWon: sum(t, TO_WON), src: src,
-      tpWon: tpWon, tpTot: tpWon + sum(t, ['wide2', 'ds2', 'post2', 'blocked2']) };
+      xp: xpSummary(S.events.filter(function (e) { return e.side === side && LOC_SHOT.indexOf(e.key) >= 0; })), tpWon: tpWon, tpTot: tpWon + sum(t, ['wide2', 'ds2', 'post2', 'blocked2']) };
   });
   return out;
 }
@@ -1019,6 +1023,7 @@ function dashView(d) {
     row('Total Shots', u.shots, o.shots, pct(u.shots, u.att), pct(o.shots, o.att)) +
     row('No of Scores', u.scores, o.scores) +
     row('Conversion Rate', pct(u.scores, u.shots), pct(o.scores, o.shots)) +
+    row('Expt Points', xpFmt(u.xp), xpFmt(o.xp)) +
     row('2 Point Shooting', ko(u.tpWon, u.tpTot), ko(o.tpWon, o.tpTot)) +
     row('Scores From Play', fg(u.play), fg(o.play)) +
     row('Scores From Deadballs', fg(u.dead), fg(o.dead)) +
@@ -1277,9 +1282,10 @@ function xpSummary(evs) {
   return { xp: xp, act: act, n: n };
 }
 document.addEventListener('toggle', function (ev) { var t = ev.target; if (t && t.dataset && t.dataset.tog) { if (t.dataset.tog === 'tg') ui.openTg = t.open; else if (t.dataset.tog === 'xp') ui.openXp = t.open; } }, true);
+function xpFmt(x) { return x && x.n ? x.xp.toFixed(1) : '\u2013'; }
 function xpPanel() {
   var c = xpCfg();
-  var h = '<details class="panel" data-tog="xp"' + (ui.openXp ? ' open' : '') + '><summary style="cursor:pointer;font-size:1.15rem;font-weight:700;margin:0 0 8px">Expected points template</summary><p class="muted" style="margin:0 0 8px">Average points a shot is worth from each spot, used on the shot maps in the report. These starting numbers are rough estimates, so change them to suit your level. Distances are from the goal. Free kicks are not included because their spot is not tagged.</p><div style="overflow-x:auto"><table style="border-collapse:collapse"><tr><th style="text-align:left;padding:4px 8px">Shot from play</th>' + XP_ANGLES.map(function (a) { return '<th style="padding:4px 8px">' + a + '</th>'; }).join('') + '</tr>';
+  var h = '<details class="panel" data-tog="xp"' + (ui.openXp ? ' open' : '') + '><summary style="cursor:pointer;font-size:1.15rem;font-weight:700;margin:0 0 8px">Expt Points template</summary><p class="muted" style="margin:0 0 8px">Average points a shot is worth from each spot. Used for Expt Points in the report, the dashboard and the stats. These starting numbers are rough estimates, so change them to suit your level. Distances are from the goal. Free kicks are not included because their spot is not tagged.</p><div style="overflow-x:auto"><table style="border-collapse:collapse"><tr><th style="text-align:left;padding:4px 8px">Shot from play</th>' + XP_ANGLES.map(function (a) { return '<th style="padding:4px 8px">' + a + '</th>'; }).join('') + '</tr>';
   XP_BANDS.forEach(function (b, i) { h += '<tr><td style="padding:4px 8px">' + b[1] + '</td>' + c.play[i].map(function (v, j) { return '<td style="padding:2px 4px"><input type="number" inputmode="decimal" step="0.05" min="0" max="3" style="width:72px" data-f="xp" data-r="' + i + '" data-c="' + j + '" value="' + v + '"></td>'; }).join('') + '</tr>'; });
   h += '</table></div><div class="tgrid" style="margin-top:8px">' + [['f45', '45 (points per shot)'], ['am', 'Advanced mark (points per shot)'], ['pen', 'Penalty (points per shot)']].map(function (r) { return '<div class="fld"><label for="xpf-' + r[0] + '">' + r[1] + '</label><input type="number" inputmode="decimal" step="0.05" id="xpf-' + r[0] + '" data-f="xpf" data-k="' + r[0] + '" value="' + c[r[0]] + '"></div>'; }).join('') + '</div><div class="row" style="margin-top:8px"><button class="btn" data-act="resetXp">Reset to defaults</button></div></details>';
   return h;
@@ -1465,7 +1471,7 @@ function reportPagesCore() {
   var nsList = r.noScore.slice(0, 5).map(function (x) { return esc(x.name) + ' (' + x.shots + ')'; }).join(', ') + (r.noScore.length > 5 ? ' and ' + (r.noScore.length - 5) + ' more' : '');
   var prodR = r.rows.filter(function (x) { return x.k === 'prod'; })[0];
   var fgs = function (x) { return x.g + '-' + x.p; }, koS = function (w, t) { return w + '/' + t + (t > 0 ? ' (' + Math.round(100 * w / t) + '%)' : ''); };
-  var sRows = [['Possessions', u.poss, o.poss], ['Attacks', u.att + ' (' + pct(u.att, u.poss) + ')', o.att + ' (' + pct(o.att, o.poss) + ')'], ['Total shots', u.shots, o.shots], ['Scores', u.scores, o.scores], ['Conversion', pct(u.scores, u.shots), pct(o.scores, o.shots)],
+  var sRows = [['Possessions', u.poss, o.poss], ['Attacks', u.att + ' (' + pct(u.att, u.poss) + ')', o.att + ' (' + pct(o.att, o.poss) + ')'], ['Total shots', u.shots, o.shots], ['Scores', u.scores, o.scores], ['Conversion', pct(u.scores, u.shots), pct(o.scores, o.shots)], ['Expt Points', xpFmt(u.xp), xpFmt(o.xp)],
     ['2-point shooting', koS(u.tpWon, u.tpTot), koS(o.tpWon, o.tpTot)], ['Scores from play', fgs(u.play), fgs(o.play)], ['Scores from dead balls', fgs(u.dead), fgs(o.dead)], ['Wides (Shooting)', u.wides, o.wides],
     ['Short', u.short, o.short], ['Post / blocked / saved', u.pbs, o.pbs], ['Total kickouts won', koS(u.ownWon + u.oppWon, u.ownTot + u.oppTot), koS(o.ownWon + o.oppWon, o.ownTot + o.oppTot)], ['Own kickouts won', koS(u.ownWon, u.ownTot), koS(o.ownWon, o.ownTot)],
     ['Opp. kickouts won', koS(u.oppWon, u.oppTot), koS(o.oppWon, o.oppTot)], ['Productivity (per 10 poss.)', prodR && prodR.us != null ? prodR.us.toFixed(1) : '–', prodR && prodR.opp != null ? prodR.opp.toFixed(1) : '–'], ['Turnovers won', u.toWon, o.toWon], ['Turnovers lost', u.toLost, o.toLost],
@@ -1639,13 +1645,16 @@ function pickerHtml() {
     cur = e.loc; title = 'Add locations · ' + (pk.i + 1) + ' of ' + ids.length;
     ctrl = '<div class="row"><button class="btn" data-act="fillBack"' + (pk.i ? '' : ' disabled') + '>Back</button><button class="btn" data-act="fillSkip">Skip</button><button class="btn primary" data-act="fillDone">Done</button></div>';
   } else { e = S.events.filter(function (x) { return x.id === pk.id; })[0]; if (!e) return ''; cur = e.loc; title = 'Where did this happen?'; ctrl = '<div class="row"><button class="btn" data-act="pickSkip">Skip</button></div>'; }
-  if (pk.placed) { title = 'Placed. Tap again to move it.'; ctrl = '<div class="row"><button class="btn primary" data-act="pickOk">OK</button></div>'; }
   var sub = pk.kind === 'draft' ? '' : evDesc(e);
   if (pk.kind === 'draft') ctrl = '<div class="row"><button class="btn" data-act="pickSkip">Cancel</button>' + (cur ? '<button class="btn danger" data-act="pickClear">Clear location</button>' : '') + '</div>';
   else if (pk.kind === 'event' || pk.kind === 'fill') ctrl = ctrl.replace('</div>', (cur ? '<button class="btn danger" data-act="pickClear">Clear</button>' : '') + '</div>');
+  if (pk.placed) { title = 'Placed. Tap again to move it, then confirm.'; ctrl = ctrl.replace('<div class="row">', '<div class="row"><button class="btn primary" data-act="pickOk">Confirm</button>'); }
+  ctrl = ctrl.replace('<div class="row">', '<div class="row"><button class="btn' + (ui.pickAll ? ' primary' : '') + '" data-act="pickAll">' + (ui.pickAll ? 'Hide all mapped' : 'Show all mapped') + '</button>');
+  var others = '';
+  if (ui.pickAll) { var skipId = pk.kind === 'draft' ? (ui.edit && ui.edit.id) : e && e.id; S.events.forEach(function (x) { if (!x.loc || x.id === skipId) return; others += markHtml(x.loc, 'oth ' + (LOC_SCORED.indexOf(x.key) >= 0 ? 'g' : LOC_SHOT.indexOf(x.key) >= 0 ? 'r' : x.side === 'us' ? 'b' : 'd')); }); }
   return '<div class="scrim pickscrim" data-act="pickBg"><div class="pickbox"><div class="hd"><h2>' + esc(title) + '</h2>' + ctrl + '</div>' +
     (sub ? '<div class="pksub"><b>' + esc(sub) + '</b></div>' : '') +
-    '<div class="pk-pitch" data-act="place">' + fieldSvg() + markHtml(cur, 'cur' + (pk.placed ? ' pop' : '')) + '<span class="pk-end top">' + esc(S.ownName) + ' attack ↑</span></div></div></div>';
+    '<div class="pk-pitch" data-act="place">' + fieldSvg() + others + markHtml(cur, 'cur' + (pk.placed ? ' pop' : '')) + '<span class="pk-end top">' + esc(S.ownName) + ' attack ↑</span></div></div></div>';
 }
 function openPick(id) { ui.pick = { kind: 'event', id: id }; }
 function startFill(fromFull) {
@@ -1658,7 +1667,7 @@ function fillNext() {
   if (pk.i + 1 < pk.ids.length) pk.i++; else fillEnd();
 }
 function fillEnd() { var f = ui.pick && ui.pick.fromFull; ui.pick = null; if (f) openReport(true); }
-function armPick() { clearTimeout(ui.pickT); ui.pickT = setTimeout(finishPick, 1800); }
+function armPick() { clearTimeout(ui.pickT); ui.pickT = null; }
 function finishPick() { clearTimeout(ui.pickT); ui.pickT = null; var pk = ui.pick; if (!pk) return; pk.placed = false; if (pk.kind === 'fill') fillNext(); else ui.pick = null; render(); }
 function placeLoc(ev, el) {
   var r = el.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
@@ -1770,7 +1779,7 @@ function locPages() {
       else if (TWO_KEYS.indexOf(k) >= 0) inner += mapMarker(e.loc, 'dot', ORG);
       else inner += mapMarker(e.loc, 'dot', WHT, false, '#141b2b');
     });
-    var XP_SHOW = true, xs = XP_SHOW ? xpSummary(all) : { n: 0 }; return card(esc(sn(sideName(side))) + ' shots', loc.length + ' of ' + all.length + ' placed' + (xs.n ? ' \u00b7 expected ' + xs.xp.toFixed(1) + ' pts, scored ' + xs.act : ''), staticPitch(W, inner, top + ' attack'), leg([lgDot(GRN) + 'Goal', lgDot(ORG) + '2 points', lgDot(WHT, '#141b2b') + 'Point', lgX(RED) + 'Miss']));
+    var XP_SHOW = true, xs = XP_SHOW ? xpSummary(all) : { n: 0 }; return card(esc(sn(sideName(side))) + ' shots', (xs.n ? '<span style="font-size:15px;font-weight:800;color:#0f1626">Expt Points ' + xs.xp.toFixed(1) + '</span><span style="font-size:12px"> \u00b7 scored ' + xs.act + '</span>' : ''), staticPitch(W, inner, top + ' attack'), leg([lgDot(GRN) + 'Goal', lgDot(ORG) + '2 points', lgDot(WHT, '#141b2b') + 'Point', lgX(RED) + 'Miss']));
   }
   function koCard(side) {
     /* Every kickout taken by this team, coloured by who won it. */
@@ -1881,6 +1890,7 @@ document.addEventListener('click', function (ev) {
   }
   else if (a === 'place') { placeLoc(ev, el); }
   else if (a === 'pickOk') { finishPick(); }
+  else if (a === 'pickAll') { ui.pickAll = !ui.pickAll; }
   else if (a === 'pickBg' || a === 'editBg') { return; }
   else if (a === 'closeReport') { closeReport(); return; }
   else if (a === 'printReport') { var oldTitle = document.title, restoreTitle = function () { document.title = oldTitle; window.removeEventListener('afterprint', restoreTitle); };
