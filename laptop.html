@@ -1294,6 +1294,8 @@ var XP_DEF = {
 };
 var WIND_STR = [['light', 'Light', '5 to 19 km/h'], ['mod', 'Moderate', '20 to 28 km/h'], ['strong', 'Strong', '29 km/h and over']];
 var WIND_DIR = [['', 'Not recorded'], ['calm', 'Calm'], ['us', 'Towards the goal we attack'], ['opp', 'Towards the goal they attack'], ['cross', 'Across the pitch']];
+/* True only while the Players' version of the report is being built: no named players, no Expt Points, no wind or pressure. */
+var RPT_PLAYER = false;
 var PR_LBL = ['No pressure', 'Some pressure', 'Heavy pressure'];
 var FREE_TAGS = ['free_scored', 'free_scored2', 'free_missed', 'free_missed2'], AM_TAGS = ['am_scored', 'am_missed'], F45_TAGS = ['fortyfive', 'fortyfive_missed'], PEN_TAGS = ['pen_scored', 'pen_missed'];
 var DEAD_TAGS = FREE_TAGS.concat(AM_TAGS, F45_TAGS, PEN_TAGS);
@@ -1360,12 +1362,14 @@ function xpSide(side) {
 }
 /* Expt Points only appear once every shot has a location, so a half-mapped game never shows a misleading number. */
 function xpReady() {
+  if (RPT_PLAYER) return false;
   var any = false, ok = true;
   ['us', 'opp'].forEach(function (sd) { shotList(sd).forEach(function (en) { any = true; if ((en.kind === 'play' || en.kind === 'free') && !en.loc) ok = false; }); });
   return any && ok;
 }
 /* Rows for the match stats card: wind per half, points and Expt Points with and against it, and shots from play by pressure. Only what was recorded shows. */
 function condRows() {
+  if (RPT_PLAYER) return [];
   var rows = [], hs = [1, 2, 3].filter(function (h) { return S.wind && S.wind[h] && S.wind[h].d; });
   hs.forEach(function (hf) {
     var w = S.wind[hf], sl = (WIND_STR.filter(function (x) { return x[0] === w.s; })[0] || [0, ''])[1], nm = hf === 3 ? 'Wind, extra time' : hf === 1 ? 'Wind, 1st half' : 'Wind, 2nd half';
@@ -1510,7 +1514,7 @@ function reportData() {
     else if (shots > 0) none.push({ name: pname(Number(k)), shots: shots });
   });
   sc.sort(function (a, b) { return b.pts - a.pts || a.shots - b.shots; });
-  var cards = S.events.filter(function (e) { return e.key === 'red' || e.key === 'yellow' || e.key === 'black'; }).map(function (e) { return { key: e.key, side: e.side, who: e.pid == null ? sideName(e.side) : pname(e.pid), min: Math.floor(gameMin(e, h1)) + 1 }; });
+  var cards = S.events.filter(function (e) { return e.key === 'red' || e.key === 'yellow' || e.key === 'black'; }).map(function (e) { return { key: e.key, side: e.side, who: e.pid == null || RPT_PLAYER ? sideName(e.side) : pname(e.pid), min: Math.floor(gameMin(e, h1)) + 1 }; });
   return { scope: scope, done: final || scope === 'h2', d: d, D: D, tt: tt, T: T, M: M, rows: rows, final: final, h1: h1, h2: h2, h3: h3, total: total, steps: steps, maxPts: maxPts, scorers: sc, noScore: none, cards: cards,
     kot: { us: ktype('us', OWN_KO.concat(OPP_KO)), opp: ktype('opp', OWN_KO.concat(OPP_KO)) }, kor: { us: ktype('us', KO_DIST), opp: ktype('opp', KO_DIST) },
     tm: { us: shotTiming('us'), opp: shotTiming('opp') }, ktm: { us: koTiming('us'), opp: koTiming('opp') }, koDed: koDeduct() };
@@ -1609,8 +1613,8 @@ function reportPagesCore() {
     '<div style="flex:2.3 1 0;min-width:0;' + CARD + '"><div style="font-size:16px;font-weight:700">Team targets' + (tgtN ? ': ' + metN + ' of ' + tgtN + ' met' : '') + '</div><div style="font-size:12.5px;color:#2d3748;margin-bottom:6px">' + (r.final ? 'This match against the target.' : r.scope === 'h2' ? 'Second half only. Points and turnovers targets are halved.' : 'Half-time position. Points and turnovers targets are halved.') + '</div>' +
     '<table style="width:100%;border-collapse:collapse;font-size:13px;color:#0f1626"><thead><tr style="color:#1f2937;font-size:11px;text-transform:uppercase;letter-spacing:.05em"><th style="text-align:left;font-weight:700;padding:3px 0">Metric</th><th style="text-align:right;font-weight:700">Target</th><th style="text-align:right;font-weight:700;color:#1c4fd6">' + esc(sn(S.ownName)) + '</th><th style="text-align:right;font-weight:700">' + esc(sn(S.oppName)) + '</th></tr></thead><tbody>' + tgRows + '</tbody></table>' +
     '<div style="font-size:11.5px;color:#2d3748;margin-top:6px">✓ target met ✗ target missed. * Points per 10 team possessions.</div></div>' +
-    '<div style="flex:1 1 0;min-width:0;' + CARD + ';display:flex;flex-direction:column;gap:10px"><div><div style="font-size:16px;font-weight:700">Scorers</div><div style="font-size:12px;color:#566176">Shots taken in brackets.</div></div>' + scRows + moreSc +
-    (nsList ? '<div style="border-top:1px solid #cfd7e3;padding-top:8px;font-size:12px"><b>Shots, no score:</b> ' + nsList + '</div>' : '') + '</div></div>';
+    (RPT_PLAYER ? '' : '<div style="flex:1 1 0;min-width:0;' + CARD + ';display:flex;flex-direction:column;gap:10px"><div><div style="font-size:16px;font-weight:700">Scorers</div><div style="font-size:12px;color:#566176">Shots taken in brackets.</div></div>' + scRows + moreSc +
+    (nsList ? '<div style="border-top:1px solid #cfd7e3;padding-top:8px;font-size:12px"><b>Shots, no score:</b> ' + nsList + '</div>' : '') + '</div>') + '</div>';
   var tlH = '<div style="' + CARD + ';padding-bottom:12px"><div style="font-size:16px;font-weight:700">How the game unfolded</div><div style="font-size:12px;color:#566176">Running score in points by minute.</div>' +
     '<div style="display:flex;gap:16px;font-size:12px;font-weight:600"><span><span style="display:inline-block;width:14px;height:4px;border-radius:2px;background:#1c4fd6;margin-right:6px;vertical-align:middle"></span>' + own + '</span><span><span style="display:inline-block;width:14px;height:4px;border-radius:2px;background:' + CO + ';margin-right:6px;vertical-align:middle"></span>' + opp + '</span></div>' + chart + '</div>';
   var p1 = '<div style="' + base + '">' +
@@ -1735,10 +1739,12 @@ function openReport(stopClock) {
   var el = document.getElementById('rep');
   if (!el) { el = document.createElement('div'); el.id = 'rep'; document.body.appendChild(el); }
   var html;
+  RPT_PLAYER = ui.repAud === 'player';
   try { html = reportPages().map(function (p) { return '<div class="slot"><div class="pg">' + p + '</div></div>'; }).join(''); }
   catch (err) { html = '<div style="padding:20px;color:#b3322f">Could not build the report: ' + esc(err && err.message) + '</div>'; }
+  RPT_PLAYER = false;
   var hasH2 = S.events.some(function (e) { return e.half === 2; }), sc0 = ui.repScope || 'full';
-  el.innerHTML = '<div class="rbar"><button class="btn" data-act="closeReport">Close</button><button class="btn primary" data-act="printReport">Save as PDF</button><select data-f="repscope" aria-label="Report covers" style="width:auto;flex:0 0 auto"><option value="full"' + (sc0 === 'full' ? ' selected' : '') + '>Full match</option><option value="h1"' + (sc0 === 'h1' ? ' selected' : '') + '>1st half only</option>' + (hasH2 ? '<option value="h2"' + (sc0 === 'h2' ? ' selected' : '') + '>2nd half only</option>' : '') + '</select><span class="muted rhint" id="rhint">Tap Save as PDF, then choose Save as PDF as the printer.</span></div><div class="rwrap" id="rwrap">' + html + '</div>';
+  el.innerHTML = '<div class="rbar"><button class="btn" data-act="closeReport">Close</button><button class="btn primary" data-act="printReport">Save as PDF</button><select data-f="repscope" aria-label="Report covers" style="width:auto;flex:0 0 auto"><option value="full"' + (sc0 === 'full' ? ' selected' : '') + '>Full match</option><option value="h1"' + (sc0 === 'h1' ? ' selected' : '') + '>1st half only</option>' + (hasH2 ? '<option value="h2"' + (sc0 === 'h2' ? ' selected' : '') + '>2nd half only</option>' : '') + '</select><select data-f="repaud" aria-label="Who the report is for" style="width:auto;flex:0 0 auto"><option value="coach"' + (ui.repAud !== 'player' ? ' selected' : '') + '>Coaches version</option><option value="player"' + (ui.repAud === 'player' ? ' selected' : '') + '>Players version (team only)</option></select><span class="muted rhint" id="rhint">Tap Save as PDF, then choose Save as PDF as the printer.</span></div><div class="rwrap" id="rwrap">' + html + '</div>';
   document.body.classList.add('repopen');
   fitReport();
 }
@@ -2005,7 +2011,7 @@ document.addEventListener('click', function (ev) {
   else if (a === 'savecsv') { var sfx = { events: 'Match log', summary: 'Player summary' }[v] || 'Export'; saveFile(csvFileName(sfx), '\ufeff' + (csvText[v] || ''), 'text/csv;charset=utf-8'); return; }
   else if (a === 'fulltime' || a === 'report') {
     if (a === 'fulltime' && S.loc === 'later' && locMissing().length) { if (S.running) { S.base = elapsed(); S.running = false; save(); } startFill(true); }
-    else { ui.repScope = 'full'; openReport(a === 'fulltime'); }
+    else { ui.repScope = 'full'; ui.repAud = 'coach'; openReport(a === 'fulltime'); }
     render(); return;
   }
   else if (a === 'edit') { startEdit(Number(v)); }
@@ -2033,7 +2039,7 @@ document.addEventListener('click', function (ev) {
   else if (a === 'closeReport') { closeReport(); return; }
   else if (a === 'printReport') { var oldTitle = document.title, restoreTitle = function () { document.title = oldTitle; window.removeEventListener('afterprint', restoreTitle); };
     /* The browser uses the page title as the default PDF file name: teams, date and competition. */
-    document.title = [S.ownName + ' v ' + S.oppName, S.date, S.desc, { h1: '1st half', h2: '2nd half' }[ui.repScope]].filter(Boolean).join(' - ').replace(/[\\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+    document.title = [S.ownName + ' v ' + S.oppName, S.date, S.desc, { h1: '1st half', h2: '2nd half' }[ui.repScope], ui.repAud === 'player' ? 'Players' : ''].filter(Boolean).join(' - ').replace(/[\\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
     window.addEventListener('afterprint', restoreTitle); setTimeout(restoreTitle, 300000);
     try { window.print(); } catch (e) { restoreTitle(); } var rh = document.getElementById('rhint'); if (rh) rh.textContent = 'If no print screen opened, use the offline Stats App file to save the PDF.'; return; }
   else if (a === 'resetXp') { delete S.xp; save(); }
@@ -2053,6 +2059,7 @@ document.addEventListener('change', function (ev) {
   var el = ev.target, f = el.dataset && el.dataset.f; if (!f) return;
   var i = Number(el.dataset.i), sd = el.dataset.s;
   if (f === 'repscope') { ui.repScope = el.value; openReport(false); return; }
+  if (f === 'repaud') { ui.repAud = el.value; openReport(false); return; }
   if (f === 'gameteam') { S.teamId = el.value; var gtm = loadTeams().filter(function (x) { return x.id === el.value; })[0]; showToast(gtm ? 'This game now saves its squad to ' + gtm.name + '.' : 'This game is now a one-off.'); save(); render(); return; }
   if (f === 'copyteam') {
     var cs = loadTeams(), dst = cs.filter(function (x) { return x.id === el.dataset.v; })[0], src = cs.filter(function (x) { return x.id === el.value; })[0];
@@ -2250,7 +2257,7 @@ function vEvWho(e) { return e.key === 'sub' || e.pid != null ? (e.pid == null ? 
 function vHelp(which) {
   var t = which === 'video' ? '<p>Play the video to the moment the ball is thrown in, pause, then press Set to current time. Each half is set on its own. Click an event to jump to it, and use Re-sync on an event if the tags drift. The video is played from this computer and never uploaded.</p><p>Keys: Space play/pause, \u2190 \u2192 5 s, Shift \u2190 \u2192 1 s, J L 10 s, comma and full stop change speed.</p>' :
     '<p>A kickout and its range tag are one clip, and so are a turnover and its type. Only kickouts, turnovers and shots make clips. Use the filters to choose clips, then Split by to make one reel per tag, range, type, team or player.</p><p>Export records each clip as it plays, so it takes as long as the clips last. Keep the tab open and in front. Close other programs while it runs for the smoothest result.</p><p>Coach page: the export puts the clips in a _clips folder and writes Coach page.html beside it. If you export again later, press Save coach page and choose that same folder. Coaches double-click it to play them. Share the folder privately only.</p>';
-  return '<details class="exp" style="margin-top:4px"><summary>Help (laptop version 76)</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
+  return '<details class="exp" style="margin-top:4px"><summary>Help (laptop version 77)</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
 }
 function videoView() {
   var halves = [1, 2].concat(S.events.some(function (e) { return e.half === 3; }) ? [3] : []);
