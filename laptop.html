@@ -1269,10 +1269,10 @@ function tapPoss(side) { return (sideTotals(derive(), side).possession) || 0; }
 function targets() { var t = {}, s = (S && S.targets) || {}; Object.keys(DEFAULT_TARGETS).forEach(function (k) { t[k] = typeof s[k] === 'number' && isFinite(s[k]) ? s[k] : DEFAULT_TARGETS[k]; }); return t; }
 function targetsPanel() {
   var T = targets();
-  return '<div class="panel"><h2>Match targets</h2><p class="muted" style="margin:0 0 8px">Used in the match report. Change any number to suit the game.</p><div class="tgrid">' +
+  return '<details class="panel" data-tog="tg"' + (ui.openTg ? ' open' : '') + '><summary style="cursor:pointer;font-size:1.15rem;font-weight:700;margin:0 0 8px">Match targets</summary><p class="muted" style="margin:0 0 8px">Used in the match report. Change any number to suit the game.</p><div class="tgrid">' +
     TARGET_DEFS.map(function (r) {
       return '<div class="fld"><label for="tg-' + r[0] + '">' + r[1] + ' (' + r[2] + (r[3] ? ', %' : '') + ')</label><input type="number" inputmode="decimal" step="any" id="tg-' + r[0] + '" data-f="tg" data-k="' + r[0] + '" value="' + esc(T[r[0]]) + '"></div>';
-    }).join('') + '</div><div class="row" style="margin-top:8px"><button class="btn" data-act="resetTargets">Reset to defaults</button></div></div>';
+    }).join('') + '</div><div class="row" style="margin-top:8px"><button class="btn" data-act="resetTargets">Reset to defaults</button></div></details>';
 }
 
 /* Expected points (xP): points a shot is worth on average from where it was taken. Starting values are rough estimates, editable in Setup. */
@@ -1301,11 +1301,12 @@ function xpSummary(evs) {
   evs.forEach(function (e) { var v = xpShot(e, cfg); if (v == null) return; xp += v; act += xpActual(e.key); n++; });
   return { xp: xp, act: act, n: n };
 }
+document.addEventListener('toggle', function (ev) { var t = ev.target; if (t && t.dataset && t.dataset.tog) { if (t.dataset.tog === 'tg') ui.openTg = t.open; else if (t.dataset.tog === 'xp') ui.openXp = t.open; } }, true);
 function xpPanel() {
   var c = xpCfg();
-  var h = '<div class="panel"><h2>Expected points template</h2><p class="muted" style="margin:0 0 8px">Average points a shot is worth from each spot, used on the shot maps in the report. These starting numbers are rough estimates, so change them to suit your level. Distances are from the goal. Free kicks are not included because their spot is not tagged.</p><div style="overflow-x:auto"><table style="border-collapse:collapse"><tr><th style="text-align:left;padding:4px 8px">Shot from play</th>' + XP_ANGLES.map(function (a) { return '<th style="padding:4px 8px">' + a + '</th>'; }).join('') + '</tr>';
+  var h = '<details class="panel" data-tog="xp"' + (ui.openXp ? ' open' : '') + '><summary style="cursor:pointer;font-size:1.15rem;font-weight:700;margin:0 0 8px">Expected points template</summary><p class="muted" style="margin:0 0 8px">Calculated in the background and not shown in the report for now. Average points a shot is worth from each spot, used on the shot maps in the report. These starting numbers are rough estimates, so change them to suit your level. Distances are from the goal. Free kicks are not included because their spot is not tagged.</p><div style="overflow-x:auto"><table style="border-collapse:collapse"><tr><th style="text-align:left;padding:4px 8px">Shot from play</th>' + XP_ANGLES.map(function (a) { return '<th style="padding:4px 8px">' + a + '</th>'; }).join('') + '</tr>';
   XP_BANDS.forEach(function (b, i) { h += '<tr><td style="padding:4px 8px">' + b[1] + '</td>' + c.play[i].map(function (v, j) { return '<td style="padding:2px 4px"><input type="number" inputmode="decimal" step="0.05" min="0" max="3" style="width:72px" data-f="xp" data-r="' + i + '" data-c="' + j + '" value="' + v + '"></td>'; }).join('') + '</tr>'; });
-  h += '</table></div><div class="tgrid" style="margin-top:8px">' + [['f45', '45 (points per shot)'], ['am', 'Advanced mark (points per shot)'], ['pen', 'Penalty (points per shot)']].map(function (r) { return '<div class="fld"><label for="xpf-' + r[0] + '">' + r[1] + '</label><input type="number" inputmode="decimal" step="0.05" id="xpf-' + r[0] + '" data-f="xpf" data-k="' + r[0] + '" value="' + c[r[0]] + '"></div>'; }).join('') + '</div><div class="row" style="margin-top:8px"><button class="btn" data-act="resetXp">Reset to defaults</button></div></div>';
+  h += '</table></div><div class="tgrid" style="margin-top:8px">' + [['f45', '45 (points per shot)'], ['am', 'Advanced mark (points per shot)'], ['pen', 'Penalty (points per shot)']].map(function (r) { return '<div class="fld"><label for="xpf-' + r[0] + '">' + r[1] + '</label><input type="number" inputmode="decimal" step="0.05" id="xpf-' + r[0] + '" data-f="xpf" data-k="' + r[0] + '" value="' + c[r[0]] + '"></div>'; }).join('') + '</div><div class="row" style="margin-top:8px"><button class="btn" data-act="resetXp">Reset to defaults</button></div></details>';
   return h;
 }
 
@@ -1794,7 +1795,7 @@ function locPages() {
       else if (TWO_KEYS.indexOf(k) >= 0) inner += mapMarker(e.loc, 'dot', ORG);
       else inner += mapMarker(e.loc, 'dot', WHT, false, '#141b2b');
     });
-    var xs = xpSummary(all); return card(esc(sn(sideName(side))) + ' shots', loc.length + ' of ' + all.length + ' placed' + (xs.n ? ' \u00b7 expected ' + xs.xp.toFixed(1) + ' pts, scored ' + xs.act : ''), staticPitch(W, inner, top + ' attack'), leg([lgDot(GRN) + 'Goal', lgDot(ORG) + '2 points', lgDot(WHT, '#141b2b') + 'Point', lgX(RED) + 'Miss']));
+    var XP_SHOW = false, xs = XP_SHOW ? xpSummary(all) : { n: 0 }; return card(esc(sn(sideName(side))) + ' shots', loc.length + ' of ' + all.length + ' placed' + (xs.n ? ' \u00b7 expected ' + xs.xp.toFixed(1) + ' pts, scored ' + xs.act : ''), staticPitch(W, inner, top + ' attack'), leg([lgDot(GRN) + 'Goal', lgDot(ORG) + '2 points', lgDot(WHT, '#141b2b') + 'Point', lgX(RED) + 'Miss']));
   }
   function koCard(side) {
     /* Every kickout taken by this team, coloured by who won it. */
@@ -2124,7 +2125,7 @@ function vEvWho(e) { return e.key === 'sub' || e.pid != null ? (e.pid == null ? 
 function vHelp(which) {
   var t = which === 'video' ? '<p>Play the video to the moment the ball is thrown in, pause, then press Set to current time. Each half is set on its own. Click an event to jump to it, and use Re-sync on an event if the tags drift. The video is played from this computer and never uploaded.</p><p>Keys: Space play/pause, \u2190 \u2192 5 s, Shift \u2190 \u2192 1 s, J L 10 s, comma and full stop change speed.</p>' :
     '<p>A kickout and its range tag are one clip, and so are a turnover and its type. Only kickouts, turnovers and shots make clips. Use the filters to choose clips, then Split by to make one reel per tag, range, type, team or player.</p><p>Export records each clip as it plays, so it takes as long as the clips last. Keep the tab open and in front. Close other programs while it runs for the smoothest result.</p><p>Coach page: the export puts the clips in a _clips folder and writes Coach page.html beside it. If you export again later, press Save coach page and choose that same folder. Coaches double-click it to play them. Share the folder privately only.</p>';
-  return '<details class="exp" style="margin-top:4px"><summary>Help (laptop version 64)</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
+  return '<details class="exp" style="margin-top:4px"><summary>Help (laptop version 65)</summary><div class="muted" style="margin-top:6px">' + t + '</div></details>';
 }
 function videoView() {
   var halves = [1, 2].concat(S.events.some(function (e) { return e.half === 3; }) ? [3] : []);
